@@ -30,6 +30,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **MCP tool calls no longer run on the GUI thread.** The handler only
+  writes a request to the server's pipe and waits for the reply, but it ran
+  on the GUI thread like a FreeCAD tool, so a slow MCP server froze the UI
+  for as long as the call took, and a server that itself needs the GUI
+  thread (one that drives FreeCAD through an RPC addon) deadlocked it: the
+  call waited out the 300 s backstop, and FreeCAD stayed frozen for about
+  ten minutes. MCP tools are now registered with `main_thread=False`, like
+  `execute_code_headless`. An MCP server that does need the main thread
+  would have to opt back in per tool.
+- **A stdio MCP server that dies fails its pending requests at once.** The
+  reader thread exited on EOF without telling the callers, which then sat
+  out their full timeout (600 s by default). They now get an error response,
+  "MCP server closed the connection", as soon as the pipe closes.
 - **Skill reset prompt can be translated.** Its text was built before the
   lookup, so no translation could match.
 - **`update_translations.sh` skipped the settings pages.** It now finds every
