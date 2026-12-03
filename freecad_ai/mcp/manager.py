@@ -119,6 +119,14 @@ class MCPManager:
                     handler=make_handler(_client_h, _tool_name_h),
                     category="mcp",
                     lazy_params=lazy_params,
+                    # The handler only writes a request to the server's pipe
+                    # and waits for the reply; it never touches FreeCAD. On
+                    # the GUI thread that wait freezes the UI for as long as
+                    # the server takes, and deadlocks outright when the
+                    # server itself needs the GUI thread (a server that
+                    # drives FreeCAD through an RPC addon). So run it on the
+                    # worker thread like execute_code_headless.
+                    main_thread=False,
                 )
                 registry.register(tool_def)
 

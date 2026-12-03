@@ -316,6 +316,19 @@ class StdioClientTransport:
                         entry["event"].set()
 
         self._running = False
+        # The pipe closed underneath us (server crashed or was killed). Fail
+        # every request still waiting, instead of leaving each caller to sit
+        # out its full timeout for an answer that can never come.
+        self._fail_pending("MCP server closed the connection")
+
+    def _fail_pending(self, reason: str):
+        with self._lock:
+            for entry in self._pending.values():
+                if entry["response"] is None:
+                    entry["response"] = protocol.make_error(
+                        None, protocol.INTERNAL_ERROR, reason
+                    )
+                    entry["event"].set()
 
     def stop(self):
         """Terminate the subprocess."""
