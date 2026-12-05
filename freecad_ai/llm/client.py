@@ -561,6 +561,20 @@ class LLMClient:
                 limit = body.pop("max_tokens")
                 body.setdefault("max_completion_tokens", limit)
 
+        # DeepSeek V4 (deepseek-flash / deepseek-v4-pro) enables thinking by
+        # default and needs the explicit toggle. Without this, the addon's
+        # "Off" sends no field, so the model stays in thinking mode (which
+        # also silently ignores temperature). Map the global setting to the
+        # documented {"thinking": {"type": ...}} shape.
+        if self.provider_name == "deepseek":
+            kind = _thinking_kind(self.thinking)
+            if kind == "off":
+                body["thinking"] = {"type": "disabled"}
+                body.pop("reasoning_effort", None)
+            elif kind == "preset":
+                body["thinking"] = {"type": "enabled"}
+                body["reasoning_effort"] = {"on": "low", "extended": "high"}[self.thinking]
+
         # An explicit Model Parameters row also works for deployment aliases
         # and custom endpoints. Never send both names or overwrite that row.
         if "max_completion_tokens" in body:
