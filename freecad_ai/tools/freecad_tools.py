@@ -43,19 +43,52 @@ def _with_undo(label: str, func):
             error=("No active document — call `create_document` (or `open_document`), "
                    "or open a document in FreeCAD and select its tab."),
         )
-    doc.openTransaction(label)
-    try:
-        result = func(doc)
-        doc.recompute()
-        doc.commitTransaction()
-        return result
-    except Exception as e:
+    # FreeCAD logs most recompute failures instead of raising, and leaves the
+    # failed object in the Invalid state with the reason in its status string
+    # (#174, probed on 1.0.1/1.1.4/26.3). Objects already Invalid or waiting
+    # for a recompute are the user's existing problems, never this step's.
+    already = {o.Name for o in doc.Objects if _state_has(o, "Invalid", "Touched")}
+
+    def rollback():
         try:
             doc.abortTransaction()
             doc.recompute()
         except Exception:
             pass
+
+    doc.openTransaction(label)
+    try:
+        result = func(doc)
+        doc.recompute()
+    except Exception as e:
+        rollback()
         return ToolResult(success=False, output="", error=str(e))
+    if getattr(result, "success", True) is False:
+        rollback()
+        return result
+    broken = [o for o in doc.Objects
+              if o.Name not in already and _state_has(o, "Invalid")]
+    if broken:
+        lines = [f"{o.Label} is invalid: {_status_reason(o)}" for o in broken]
+        rollback()
+        lines.append("The step was undone; the document is as it was before this call.")
+        return ToolResult(success=False, output="", error="\n".join(lines))
+    doc.commitTransaction()
+    return result
+
+
+def _state_has(obj, *flags) -> bool:
+    try:
+        return any(f in obj.State for f in flags)
+    except Exception:
+        return False
+
+
+def _status_reason(obj) -> str:
+    try:
+        return obj.getStatusString() or "Invalid"
+    except Exception:
+        return "Invalid"
 
 
 def _get_body_plane(body, plane_name: str):
