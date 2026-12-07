@@ -334,7 +334,7 @@ def _doc_with(obj):
 def _run_modify(monkeypatch, obj, prop, value):
     from freecad_ai.tools import freecad_tools as ft
     doc = _doc_with(obj)
-    monkeypatch.setattr(ft, "_with_undo", lambda label, do, **kw: do(doc))
+    monkeypatch.setattr(ft, "_with_undo", lambda label, do: do(doc))
     return ft._handle_modify_property(object_name=obj.Name,
                                       property_name=prop, value=value)
 
@@ -371,7 +371,7 @@ def _run_delete(monkeypatch, objects, name, force=False):
         Objects=objects,
         getObject=lambda n: next((o for o in objects if o.Name == n), None),
         removeObject=removed.append)
-    monkeypatch.setattr(ft, "_with_undo", lambda label, do, **kw: do(doc))
+    monkeypatch.setattr(ft, "_with_undo", lambda label, do: do(doc))
     return ft._handle_delete_object(object_name=name, force=force), removed
 
 

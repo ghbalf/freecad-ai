@@ -77,3 +77,44 @@ results["data"] = {"success": r.success,
     d = result["data"]
     assert d["success"]
     assert d["exists"]
+
+
+def test_over_constrained_new_sketch_is_kept(run_freecad_script):
+    # create_sketch reports redundant constraints itself; the sketch stays.
+    result = run_freecad_script("""
+import Part, Sketcher
+from freecad_ai.tools.freecad_tools import _with_undo
+from freecad_ai.tools.registry import ToolResult
+
+def do(d):
+    sk = d.addObject("Sketcher::SketchObject", "Sketch")
+    sk.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(10, 0, 0)))
+    sk.addConstraint(Sketcher.Constraint("Horizontal", 0))
+    sk.addConstraint(Sketcher.Constraint("Horizontal", 0))
+    return ToolResult(success=True, output="ok")
+
+r = _with_undo("Sketch", do)
+results["data"] = {"success": r.success, "sketch_exists": doc.getObject("Sketch") is not None}
+""")
+    assert result["ok"], result["error"]
+    d = result["data"]
+    assert d["success"]
+    assert d["sketch_exists"]
+
+
+def test_forced_delete_warns_about_the_objects_it_broke(run_freecad_script):
+    result = run_freecad_script("""
+from freecad_ai.tools.freecad_tools import _handle_delete_object
+sh = doc.addObject("Spreadsheet::Sheet", "Params")
+sh.set("A1", "10"); sh.setAlias("A1", "width")
+box = doc.addObject("Part::Box", "Box")
+box.setExpression("Length", "Params.width")
+doc.recompute()
+r = _handle_delete_object(object_name="Params", force=True)
+results["data"] = {"success": r.success, "output": r.output,
+                   "params_gone": doc.getObject("Params") is None}
+""")
+    assert result["ok"], result["error"]
+    d = result["data"]
+    assert d["success"] and d["params_gone"]
+    assert "Box is invalid" in d["output"]

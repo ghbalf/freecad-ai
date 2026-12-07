@@ -2,8 +2,10 @@
 
 FreeCAD logs most recompute failures instead of raising them, so a tool used
 to report success and keep a feature in the ``Invalid`` state (#168's cycle).
-The step that broke the document must say so and be undone. Objects that
-were already broken, or were waiting for a recompute, are never blamed on it.
+A step whose NEW object is Invalid is undone and says why. An existing object
+the step breaks is kept with a warning: edits that break a dependent worked
+before and keep working. Objects that were already broken or pending a
+recompute, and everything depending on them, are never blamed on the step.
 """
 
 import pytest
@@ -16,11 +18,18 @@ BROKEN = ["Touched", "Invalid"]
 
 
 class FakeObj:
-    def __init__(self, name, state=None, status="Valid", label=None):
+    def __init__(self, name, state=None, status="Valid", label=None,
+                 type_id="Part::Feature", solve=0, users=()):
         self.Name = name
         self.Label = label or name
         self.State = list(state or OK)
         self._status = status
+        self.TypeId = type_id
+        self._solve = solve
+        self.InListRecursive = list(users)
+
+    def solve(self):
+        return self._solve
 
     def getStatusString(self):
         if isinstance(self._status, Exception):
@@ -29,10 +38,12 @@ class FakeObj:
 
 
 class FakeDoc:
-    def __init__(self, objects=(), on_recompute=None):
+    def __init__(self, objects=(), on_recompute=None, undo_mode=1):
         self.Objects = list(objects)
         self.calls = []
         self._on_recompute = on_recompute
+        self.UndoMode = undo_mode
+        self.undo_mode_at_abort = None
 
     def openTransaction(self, label):
         self.calls.append("open")
@@ -42,6 +53,7 @@ class FakeDoc:
 
     def abortTransaction(self):
         self.calls.append("abort")
+        self.undo_mode_at_abort = self.UndoMode
 
     def recompute(self):
         self.calls.append("recompute")
@@ -103,13 +115,16 @@ def test_new_invalid_object_rolls_back_with_reason(use_doc):
     assert "undone" in r.error
 
 
-def test_previously_healthy_object_now_invalid_rolls_back(use_doc):
-    sketch = FakeObj("Sketch")
-    doc = use_doc(FakeDoc([sketch], on_recompute=_breaks("Sketch", "Bad constraint")))
-    r = ft._with_undo("Edit Sketch", lambda d: ToolResult(success=True, output="ok"))
-    assert not r.success
-    assert "Sketch is invalid: Bad constraint" in r.error
-    assert "abort" in doc.calls
+def test_existing_object_broken_by_step_is_kept_with_warning(use_doc):
+    """An edit that breaks a dependent (a Fillet losing its edge) worked
+    before #174 and must keep working; the model is told what broke."""
+    fillet = FakeObj("Fillet")
+    doc = use_doc(FakeDoc([fillet], on_recompute=_breaks("Fillet", "Edge not found")))
+    r = ft._with_undo("Set Length", lambda d: ToolResult(success=True, output="set"))
+    assert r.success
+    assert doc.calls[-1] == "commit"
+    assert r.output.startswith("set")
+    assert "Fillet is invalid: Edge not found" in r.output
 
 
 def test_preexisting_invalid_object_is_not_blamed(use_doc):
@@ -168,12 +183,48 @@ def test_deleted_object_is_fine(use_doc):
     assert doc.calls[-1] == "commit"
 
 
-def test_allow_invalid_commits_a_deliberately_breaking_step(use_doc):
-    """delete_object(force=True) breaks its users on purpose (#174 review)."""
-    box = FakeObj("Box")
-    doc = use_doc(FakeDoc([box], on_recompute=_breaks("Box", "Params not found")))
-    r = ft._with_undo("Delete Object",
-                      lambda d: ToolResult(success=True, output="deleted"),
-                      allow_invalid=True)
+def test_dependent_of_a_pending_edit_is_not_blamed(use_doc):
+    """Review #1: the user edited the Sketch without recomputing. FreeCAD
+    marks only the Sketch Touched; the Pad on it still looks Up-to-date."""
+    pad = FakeObj("Pad")
+    sketch = FakeObj("Sketch", state=["Touched"], users=[pad])
+    doc = use_doc(FakeDoc([sketch, pad], on_recompute=_breaks("Pad", "Wire is not closed")))
+    r = ft._with_undo("Box", _adds(FakeObj("Box")))
     assert r.success
     assert doc.calls[-1] == "commit"
+    assert "Pad" not in r.output
+
+
+def test_new_sketch_with_constraint_problem_is_kept(use_doc):
+    """create_sketch reports redundant constraints itself, with the 0-based
+    numbers edit_sketch takes; FreeCAD's own message counts from 1."""
+    doc = use_doc(FakeDoc(on_recompute=_breaks("Sketch", "Sketch with redundant constraints")))
+    sketch = FakeObj("Sketch", type_id="Sketcher::SketchObject", solve=-2)
+    r = ft._with_undo("Create Sketch", _adds(sketch))
+    assert r.success
+    assert doc.calls[-1] == "commit"
+
+
+def test_new_sketch_that_fails_to_attach_rolls_back(use_doc):
+    """#168: the sketch solves fine; its attachment is what failed."""
+    doc = use_doc(FakeDoc(on_recompute=_breaks("Sketch", "No planar face")))
+    sketch = FakeObj("Sketch", type_id="Sketcher::SketchObject", solve=0)
+    r = ft._with_undo("Create Sketch", _adds(sketch))
+    assert not r.success
+    assert "Sketch is invalid: No planar face" in r.error
+
+
+def test_undo_is_switched_on_for_the_step_and_restored(use_doc):
+    """Review #2: abortTransaction does nothing while UndoMode is 0, so
+    "undone" would be a lie and the broken Pad would stay."""
+    doc = use_doc(FakeDoc(on_recompute=_breaks("Pad", "No object linked"), undo_mode=0))
+    r = ft._with_undo("Pad", _adds(FakeObj("Pad")))
+    assert not r.success
+    assert doc.undo_mode_at_abort == 1
+    assert doc.UndoMode == 0
+
+
+def test_undo_mode_restored_after_success(use_doc):
+    doc = use_doc(FakeDoc(undo_mode=0))
+    ft._with_undo("Box", _adds(FakeObj("Box")))
+    assert doc.UndoMode == 0

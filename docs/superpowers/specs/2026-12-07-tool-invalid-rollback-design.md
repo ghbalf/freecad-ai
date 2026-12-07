@@ -59,3 +59,24 @@ In #168 the cycle error only surfaced a step later, with no visible cause.
 - Tests: failing-first unit tests with a fake doc (handler failure, a new
   Invalid object, a pre-existing Invalid object ignored, success); one real-
   FreeCAD integration test (Pad without a profile). CHANGELOG under Unreleased → Fixed.
+
+## Revision after the final review (user decision 2026-12-07)
+
+The review found that the strict rule refused steps that work today:
+over-constrained sketches, and edits that break an existing downstream
+object. The user chose **new objects only**:
+
+- Rollback only when an object **created** by the step is Invalid. Exception:
+  a new sketch whose `solve() < 0` (a constraint problem, which
+  create_sketch/edit_sketch already report with 0-based numbers; FreeCAD's own
+  message counts from 1). Probed: an over-constrained sketch is Invalid with
+  `solve() == -2`.
+- An **existing** object newly Invalid: commit, and append
+  `Warning: this step left existing objects invalid:` plus one line per object.
+  This covers the forced `delete_object`; the `allow_invalid` flag is gone.
+- The baseline also excuses everything in `InListRecursive` of an
+  Invalid/Touched object. FreeCAD marks only the edited object Touched.
+- `UndoMode` 0 makes `abortTransaction` a no-op (1.0.1/1.1.4 console
+  default). The step now runs with UndoMode 1 and restores it afterwards.
+  Probed: the abort then removes the object, and restoring 0 leaves
+  `UndoCount == 0`.

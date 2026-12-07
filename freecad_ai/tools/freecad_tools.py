@@ -32,11 +32,20 @@ def _coerce_str_list(value):
     return value
 
 
-def _with_undo(label: str, func, allow_invalid: bool = False):
+def _with_undo(label: str, func):
     """Run func inside a FreeCAD undo transaction. Returns ToolResult.
 
-    ``allow_invalid`` is for steps that break other objects on purpose
-    (a forced delete_object); they still roll back when the handler fails.
+    FreeCAD logs most recompute failures instead of raising, and leaves the
+    failed object Invalid with the reason in its status string (#174, probed
+    on 1.0.1/1.1.4/26.3). So after the recompute:
+
+    - the handler reported failure → undo the step;
+    - an object this step CREATED is Invalid → undo it and say why;
+    - an EXISTING object went Invalid → keep the step (an edit that breaks a
+      dependent is the user's call) and append a warning naming it.
+
+    Objects already Invalid or pending a recompute, and everything that
+    depends on them, are the user's existing problems, never this step's.
     """
     from ..core.active_document import get_synced_active_document
     doc = get_synced_active_document()
@@ -47,12 +56,29 @@ def _with_undo(label: str, func, allow_invalid: bool = False):
             error=("No active document — call `create_document` (or `open_document`), "
                    "or open a document in FreeCAD and select its tab."),
         )
-    # FreeCAD logs most recompute failures instead of raising, and leaves the
-    # failed object in the Invalid state with the reason in its status string
-    # (#174, probed on 1.0.1/1.1.4/26.3). Objects already Invalid or waiting
-    # for a recompute are the user's existing problems, never this step's.
-    already = {o.Name for o in doc.Objects if _state_has(o, "Invalid", "Touched")}
+    before = {o.Name for o in doc.Objects}
+    excused = _pending_or_broken(doc)
 
+    # abortTransaction is a no-op while UndoMode is 0 (documents made outside
+    # the GUI on 1.0/1.1, or the user's preference), which would leave a
+    # "rolled back" feature in place. Switch it on for this step only.
+    undo_mode = getattr(doc, "UndoMode", 1)
+    if undo_mode == 0:
+        try:
+            doc.UndoMode = 1
+        except Exception:
+            pass
+    try:
+        return _run_step(doc, label, func, before, excused)
+    finally:
+        if undo_mode == 0:
+            try:
+                doc.UndoMode = 0
+            except Exception:
+                pass
+
+
+def _run_step(doc, label, func, before, excused):
     def rollback():
         try:
             doc.abortTransaction()
@@ -70,15 +96,49 @@ def _with_undo(label: str, func, allow_invalid: bool = False):
     if getattr(result, "success", True) is False:
         rollback()
         return result
-    broken = [] if allow_invalid else [o for o in doc.Objects
-              if o.Name not in already and _state_has(o, "Invalid")]
-    if broken:
-        lines = [f"{o.Label} is invalid: {_status_reason(o)}" for o in broken]
+
+    broken = [o for o in doc.Objects
+              if o.Name not in excused and _state_has(o, "Invalid")]
+    created = [o for o in broken if o.Name not in before and not _constraint_problem(o)]
+    if created:
+        lines = [f"{o.Label} is invalid: {_status_reason(o)}" for o in created]
         rollback()
-        lines.append("The step was undone; the document is as it was before this call.")
+        lines.append("This step's changes were undone.")
         return ToolResult(success=False, output="", error="\n".join(lines))
     doc.commitTransaction()
+    existing = [o for o in broken if o.Name in before]
+    if existing and hasattr(result, "output"):
+        result.output += "\nWarning: this step left existing objects invalid:\n" + "\n".join(
+            f"{o.Label} is invalid: {_status_reason(o)}" for o in existing)
     return result
+
+
+def _pending_or_broken(doc) -> set:
+    """Names of objects already Invalid or Touched, plus their dependents.
+
+    FreeCAD marks only the edited object Touched; a Pad on an edited sketch
+    still reads Up-to-date until the next recompute breaks it.
+    """
+    names = set()
+    for o in doc.Objects:
+        if _state_has(o, "Invalid", "Touched"):
+            names.add(o.Name)
+            try:
+                names.update(d.Name for d in o.InListRecursive)
+            except Exception:
+                pass
+    return names
+
+
+def _constraint_problem(obj) -> bool:
+    """A new sketch whose solver fails: create_sketch/edit_sketch already
+    report it, with the 0-based numbers edit_sketch takes."""
+    if getattr(obj, "TypeId", "") != "Sketcher::SketchObject":
+        return False
+    try:
+        return obj.solve() < 0
+    except Exception:
+        return False
 
 
 def _state_has(obj, *flags) -> bool:
@@ -2355,7 +2415,7 @@ def _handle_delete_object(object_name: str, force=False) -> ToolResult:
                           data={"name": name, "label": label,
                                 "type": type_id, "users": users})
 
-    return _with_undo("Delete Object", do, allow_invalid=force)
+    return _with_undo("Delete Object", do)
 
 
 DELETE_OBJECT = ToolDefinition(
