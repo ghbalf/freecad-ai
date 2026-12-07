@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vision is no longer dropped on the first image-bearing turn.** A
+  profile whose model had never been probed (`vision_detected` unset —
+  for example a fresh DeepSeek `deepseek-flash` setup) had its attached
+  images replaced with `[Image omitted …]` at send time, so a model that
+  does see images answered "I can't see the images". The chat now probes
+  the model once when a turn actually carries images, persists the
+  result, and routes that turn and later ones accordingly. A probe that
+  cannot reach the provider leaves the capability unknown and keeps the
+  old placeholder behaviour, rather than recording a false negative.
+  Test Connection still performs the same probe for a manual check.
+- **Several files attach in one drop, paste or file-picker selection.**
+  The drop and paste handlers stopped at the first URL and the picker
+  was single-select, so only one file attached at a time. Drop, paste
+  and the picker now share one router that attaches every image, text
+  document or hook-converted file in the set.
+
 ## [0.36.1-alpha] - 2026-12-19
 
 A patch release for the built-in MCP server and for running FreeCAD 1.0.x
