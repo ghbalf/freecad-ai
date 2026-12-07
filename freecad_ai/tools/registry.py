@@ -13,6 +13,23 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 
+# Tools that can change the document even though their category is "general".
+_MUTATING_TOOL_NAMES = frozenset(
+    {"execute_code", "execute_code_headless", "run_macro", "undo", "redo"}
+)
+_MUTATING_CATEGORIES = frozenset({"modeling", "file"})
+
+
+def is_mutating_tool(name: str, category: str) -> bool:
+    """Whether a tool call can change the document.
+
+    Used to decide when to capture the viewport after a turn. When in doubt
+    a tool is treated as mutating: a spare screenshot is cheaper than a
+    change the model never saw.
+    """
+    return category in _MUTATING_CATEGORIES or name in _MUTATING_TOOL_NAMES
+
+
 @dataclass
 class ToolParam:
     """A single parameter for a tool."""

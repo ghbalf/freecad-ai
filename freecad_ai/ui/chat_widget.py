@@ -45,6 +45,8 @@ from ..core.loop_control import (
     reasoning_to_persist, resolve_turn_outcome, should_continue_loop)
 from ..core.input_history import InputHistory
 from ..core.references import reference_token, references_from_selection
+from ..tools.registry import is_mutating_tool
+from ..utils.viewport import to_content_block
 from .message_view import (
     _get_theme_colors,
     get_chat_display_stylesheet,
@@ -536,6 +538,8 @@ class _LLMWorker(QThread):
             # thread via QtMainThreadToolExecutor) and tools registered with
             # main_thread=False (execute_code_headless, #114).
             results = []
+            turn_images = []
+            mutated = False
             for tc in tool_calls:
                 # Pre-tool-use hook
                 from ..hooks import fire_hook as _fire_hook
@@ -544,15 +548,17 @@ class _LLMWorker(QThread):
                     "arguments": tc.arguments,
                     "turn": turn,
                 })
+                blocked = bool(hook_result.get("block"))
                 t0 = time.time()
-                if hook_result.get("block"):
+                if blocked:
                     result = {"success": False, "output": "",
                               "error": f"Blocked by hook: {hook_result.get('reason', '')}"}
                 elif self.registry and (
                         tc.name == "optimize_iteration"
                         or getattr(self.registry.get(tc.name), "main_thread", True) is False):
                     tr = self.registry.execute(tc.name, tc.arguments)
-                    result = {"success": tr.success, "output": tr.output, "error": tr.error}
+                    result = {"success": tr.success, "output": tr.output,
+                              "error": tr.error, "images": tr.images or []}
                 else:
                     result = self._execute_tool_on_main_thread(tc.name, tc.arguments)
                 elapsed = time.time() - t0
@@ -560,6 +566,20 @@ class _LLMWorker(QThread):
                 output = result.get("output", "")
                 error = result.get("error", "")
                 result_text = output if success else f"Error: {error}"
+
+                # Remember a document change and any image the tool produced
+                # (capture_viewport returns one) so the next model turn sees it.
+                if not blocked:
+                    definition = self.registry.get(tc.name) if self.registry else None
+                    category = definition.category if definition is not None else "general"
+                    if is_mutating_tool(tc.name, category):
+                        mutated = True
+                for image in result.get("images") or []:
+                    try:
+                        turn_images.append(to_content_block(image))
+                    except ValueError as exc:
+                        logger.warning(
+                            "dropping malformed image from tool %s: %s", tc.name, exc)
 
                 # Track timing for summary
                 self._tool_timeline.append({
@@ -582,6 +602,17 @@ class _LLMWorker(QThread):
                 self._work.add_tool_result(tc.id, result_text)
                 results.append({"tool_call_id": tc.id, "content": result_text})
 
+            # Feed the viewport back so the model can see what it produced.
+            # The image goes on its own user message: OpenAI's tool role is
+            # text-only, and this lands after every tool_result of the turn.
+            if turn_images:
+                self._work.add_system_message(
+                    "Viewport after changes", images=turn_images)
+            elif mutated and not self.isInterruptionRequested():
+                auto_images = self._capture_viewport_after_change()
+                if auto_images:
+                    self._work.add_system_message(
+                        "Viewport after changes", images=auto_images)
 
             # Store tool call info so the parent can update the conversation
             self._tool_results.append({
@@ -637,6 +668,58 @@ class _LLMWorker(QThread):
         self._tool_result_ready.unlock()
 
         return self._pending_result
+
+    def _capture_viewport_after_change(self) -> list[dict]:
+        """Capture the viewport once after a mutating turn.
+
+        Returns conversation image blocks, or ``[]`` when vision is off or
+        the capture failed. A failed screenshot is logged and never aborts
+        the turn.
+        """
+        try:
+            cfg = get_config()
+            if not cfg.supports_vision:
+                return []
+        except Exception as exc:
+            logger.warning("cannot read config for viewport capture: %s", exc)
+            return []
+        try:
+            import os
+            import tempfile
+
+            from ..utils.viewport import RESOLUTION_PRESETS
+
+            preset = getattr(cfg, "viewport_resolution", "medium")
+            width, height = RESOLUTION_PRESETS.get(
+                preset, RESOLUTION_PRESETS["medium"])
+            fd, path = tempfile.mkstemp(suffix=".png")
+            os.close(fd)
+            try:
+                result = self._execute_tool_on_main_thread(
+                    "capture_viewport",
+                    {"filepath": path, "width": width, "height": height,
+                     "background": "Current"},
+                )
+            finally:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+            if not result.get("success"):
+                logger.warning(
+                    "auto viewport capture failed: %s", result.get("error"))
+                return []
+            blocks = []
+            for image in result.get("images") or []:
+                try:
+                    blocks.append(to_content_block(image))
+                except ValueError as exc:
+                    logger.warning(
+                        "auto viewport capture returned a bad image: %s", exc)
+            return blocks
+        except Exception as exc:
+            logger.warning("auto viewport capture raised: %s", exc)
+            return []
 
     def set_tool_result(self, result: dict):
         """Called from the main thread to provide a tool execution result."""
@@ -2864,6 +2947,7 @@ class ChatDockWidget(QDockWidget):
                 "success": tool_result.success,
                 "output": tool_result.output,
                 "error": tool_result.error,
+                "images": tool_result.images or [],
             }
 
         # Signal the worker thread that the result is ready

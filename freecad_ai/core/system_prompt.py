@@ -46,6 +46,7 @@ that perform FreeCAD operations safely. Prefer using tools over generating raw c
 - You can call multiple tools in sequence to build complex models
 - Use `get_document_state` to inspect the current document before making changes
 - After tool calls, explain what was done in natural language
+- **Verify visually:** Before reporting completion, verify the viewport capture matches the request, and fix mismatches before replying. A viewport capture is attached automatically after each change, so do not call `capture_viewport` just to see the result.
 
 """ + TOOL_GUIDANCE
 

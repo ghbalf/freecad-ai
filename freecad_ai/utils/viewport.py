@@ -83,6 +83,24 @@ def image_to_base64_png(image_bytes: bytes) -> str:
     return base64.b64encode(image_bytes).decode("ascii")
 
 
+def to_content_block(image: dict) -> dict:
+    """Normalize a tool-result image to a conversation image block.
+
+    ``ToolResult.images`` uses ``mimeType`` (the MCP spelling); the API
+    converters in ``core/conversation.py`` read ``media_type``. Accept both
+    and raise a clear error for a malformed entry instead of silently
+    dropping the image.
+    """
+    mime_type = image.get("media_type") or image.get("mimeType")
+    data = image.get("data")
+    if not mime_type or not data:
+        raise ValueError(
+            "image block needs a mime type and base64 data, got keys: "
+            + ", ".join(sorted(image))
+        )
+    return {"type": "image", "media_type": mime_type, "data": data}
+
+
 def make_image_content_block(image_bytes: bytes) -> dict:
     """Create an image content block dict from raw image bytes.
 
