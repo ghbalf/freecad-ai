@@ -32,8 +32,12 @@ def _coerce_str_list(value):
     return value
 
 
-def _with_undo(label: str, func):
-    """Run func inside a FreeCAD undo transaction. Returns ToolResult."""
+def _with_undo(label: str, func, allow_invalid: bool = False):
+    """Run func inside a FreeCAD undo transaction. Returns ToolResult.
+
+    ``allow_invalid`` is for steps that break other objects on purpose
+    (a forced delete_object); they still roll back when the handler fails.
+    """
     from ..core.active_document import get_synced_active_document
     doc = get_synced_active_document()
     if not doc:
@@ -66,7 +70,7 @@ def _with_undo(label: str, func):
     if getattr(result, "success", True) is False:
         rollback()
         return result
-    broken = [o for o in doc.Objects
+    broken = [] if allow_invalid else [o for o in doc.Objects
               if o.Name not in already and _state_has(o, "Invalid")]
     if broken:
         lines = [f"{o.Label} is invalid: {_status_reason(o)}" for o in broken]
@@ -2351,7 +2355,7 @@ def _handle_delete_object(object_name: str, force=False) -> ToolResult:
                           data={"name": name, "label": label,
                                 "type": type_id, "users": users})
 
-    return _with_undo("Delete Object", do)
+    return _with_undo("Delete Object", do, allow_invalid=force)
 
 
 DELETE_OBJECT = ToolDefinition(

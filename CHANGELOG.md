@@ -30,6 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A modeling step that breaks the document is undone and reported (#174).**
+  FreeCAD logs most recompute failures instead of raising them, so a tool
+  that left a feature in FreeCAD's `Invalid` state (a sketch attached to its
+  own Body as in #168, or a Pad with no profile) reported success, and the
+  next step failed with no visible cause. Now the step is undone and the
+  tool returns FreeCAD's own reason, for example `Pad is invalid: No object
+  linked`. The same happens when a tool reports a failure after creating
+  part of its result. Objects that were already broken, or were waiting for
+  a recompute, are never blamed on the step. `delete_object` with
+  `force=true` still deletes, since breaking the objects that use it is the
+  point of forcing.
 - **MCP tool calls no longer run on the GUI thread.** The handler only
   writes a request to the server's pipe and waits for the reply, but it ran
   on the GUI thread like a FreeCAD tool, so a slow MCP server froze the UI

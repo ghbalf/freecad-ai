@@ -166,3 +166,14 @@ def test_deleted_object_is_fine(use_doc):
     r = ft._with_undo("Delete", delete)
     assert r.success
     assert doc.calls[-1] == "commit"
+
+
+def test_allow_invalid_commits_a_deliberately_breaking_step(use_doc):
+    """delete_object(force=True) breaks its users on purpose (#174 review)."""
+    box = FakeObj("Box")
+    doc = use_doc(FakeDoc([box], on_recompute=_breaks("Box", "Params not found")))
+    r = ft._with_undo("Delete Object",
+                      lambda d: ToolResult(success=True, output="deleted"),
+                      allow_invalid=True)
+    assert r.success
+    assert doc.calls[-1] == "commit"
