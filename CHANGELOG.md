@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Never-saved documents are now snapshotted for recovery and validated by
+  the sandbox pre-check.** They previously had no `FileName`, so `_auto_save`
+  skipped them (the document a crash loses outright) and the dry-run ran
+  without a copy of the document. Both now write the live document with
+  `saveCopy` (falling back to `saveAs` with `FileName`/`Label` restored), keyed
+  by the document's `Name`, and recovery records the snapshot with an empty
+  original path.
+
+### Fixed
+
+- **A sandbox pre-check that writes no result file now fails instead of
+  passing.** The harness always writes its result, so an absent file means the
+  child never reached the end — e.g. an OCC abort that `freecadcmd` catches
+  while still exiting 0. Code that killed FreeCAD no longer reaches the live
+  session with a clean pre-check.
+
 ## [0.36.1-alpha] - 2026-12-19
 
 A patch release for the built-in MCP server and for running FreeCAD 1.0.x

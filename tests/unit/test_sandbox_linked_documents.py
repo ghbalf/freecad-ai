@@ -35,10 +35,36 @@ def _touch(path, text="x"):
     return str(path)
 
 
-def test_no_saved_file_returns_none(tmp_path):
-    assert _make_sandbox_copy(_Doc("")) == (None, None, [])
+def test_no_document_returns_none(tmp_path):
     assert _make_sandbox_copy(None) == (None, None, [])
-    assert _make_sandbox_copy(_Doc(str(tmp_path / "missing.FCStd"))) == (None, None, [])
+
+
+def test_never_saved_document_is_snapshotted_live(tmp_path):
+    path, tmp_dir, linked = _make_sandbox_copy(_Doc("", live="live state"))
+    try:
+        assert linked == []
+        assert open(path).read() == "live state"
+    finally:
+        _cleanup(tmp_dir)
+
+
+def test_missing_file_is_snapshotted_live(tmp_path):
+    # FileName set but the file is gone: the in-memory document still exists.
+    path, tmp_dir, linked = _make_sandbox_copy(
+        _Doc(str(tmp_path / "missing.FCStd"), live="live state"))
+    try:
+        assert linked == []
+        assert open(path).read() == "live state"
+    finally:
+        _cleanup(tmp_dir)
+
+
+def test_document_without_save_api_returns_none(tmp_path):
+    class _NoSave:
+        FileName = ""
+        Label = "x"
+
+    assert _make_sandbox_copy(_NoSave()) == (None, None, [])
 
 
 def test_copies_main_file_alone(tmp_path):

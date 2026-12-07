@@ -617,6 +617,15 @@ class TestAutoSave:
         for p in doc_a.saved_paths + doc_b.saved_paths:
             assert os.path.dirname(p) == str(tmp_path)
 
+    def test_saved_document_keeps_its_path_when_savecopy_is_used(self, tmp_path):
+        # saveCopy is the modern path: one file written, nothing renamed.
+        doc = _FakeDocWithSaveCopy("/home/user/project/part.FCStd", "part")
+        self._run(doc, str(tmp_path))
+        assert len(doc.saved_paths) == 1
+        assert doc.FileName == "/home/user/project/part.FCStd"
+        assert doc.Label == "part"
+        assert os.path.basename(doc.saved_paths[0]).startswith("part.")
+
     def test_prunes_managed_dir(self, tmp_path):
         # #46: bounded disk use — _auto_save prunes the managed dir with the
         # shared helper, matching only .ai-backup.FCStd snapshots.
@@ -635,11 +644,132 @@ class TestAutoSave:
         assert pattern_fn("part.abc12345.ai-backup.FCStd") is True
         assert pattern_fn("something-else.json") is False
 
-    def test_no_backup_for_unsaved_document(self, tmp_path):
-        # An unsaved document (empty FileName) has nothing to snapshot.
-        doc = _FakeDoc("")
+    def test_no_backup_for_an_empty_document_object(self, tmp_path):
+        # No document at all: nothing to snapshot, and nothing may be created.
+        with patch("freecad_ai.config.BACKUPS_DIR", str(tmp_path)), patch(
+            "freecad_ai.core.active_document.resolve_active_document",
+            return_value=None,
+        ):
+            executor._auto_save({})
+        assert os.listdir(str(tmp_path)) == []
+
+
+class _FakeDocWithSaveCopy:
+    """A document exposing ``saveCopy`` (FreeCAD >= 0.20).
+
+    ``saveCopy`` writes the file and leaves ``FileName``/``Label`` alone — the
+    property a never-saved document's snapshot depends on, because giving the
+    live document a ``FileName`` would turn an unsaved session into a saved one
+    behind the user's back.
+    """
+
+    def __init__(self, filename="", label=""):
+        self.FileName = filename
+        self.Label = label
+        self.saved_paths = []
+
+    def saveCopy(self, path):
+        self.saved_paths.append(path)
+        with open(path, "w") as f:
+            f.write("<FCStd/>")  # a real file: listing walks the directory
+
+
+class TestAutoSaveNeverSavedDocument:
+    """A never-saved document is the one a crash loses outright: there is no
+    file on disk to reopen, so the snapshot is the only copy."""
+
+    _run = TestAutoSave._run
+
+    def test_unsaved_document_is_snapshotted(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "WaterCup")
         self._run(doc, str(tmp_path))
-        assert doc.saved_paths == []
+        assert len(doc.saved_paths) == 1
+        saved = doc.saved_paths[0]
+        assert os.path.dirname(saved) == str(tmp_path)
+        assert saved.endswith(".ai-backup.FCStd")
+        assert os.path.isfile(saved)
+
+    def test_unsaved_snapshot_does_not_save_the_live_document(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "WaterCup")
+        self._run(doc, str(tmp_path))
+        assert doc.FileName == ""
+        assert doc.Label == "WaterCup"
+
+    def test_unsaved_snapshot_is_recorded_without_an_original_path(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "WaterCup")
+        self._run(doc, str(tmp_path))
+        [snap] = backups.list_snapshots(str(tmp_path))
+        assert snap.original_path == ""
+        assert snap.label == "WaterCup"
+
+    def test_unsaved_path_is_stable_across_calls(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "WaterCup")
+        self._run(doc, str(tmp_path))
+        self._run(doc, str(tmp_path))
+        assert len(set(doc.saved_paths)) == 1
+
+    def test_two_unsaved_documents_do_not_share_a_snapshot(self, tmp_path):
+        first = _FakeDocWithSaveCopy("", "Unnamed")
+        second = _FakeDocWithSaveCopy("", "Unnamed001")
+        self._run(first, str(tmp_path))
+        self._run(second, str(tmp_path))
+        assert first.saved_paths[0] != second.saved_paths[0]
+
+    def test_label_is_made_filename_safe(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "")
+        doc.Label = "My Part / v2"
+        self._run(doc, str(tmp_path))
+        name = os.path.basename(doc.saved_paths[0])
+        assert "/" not in name
+        assert name.startswith("My_Part_v2."), name
+
+    def test_unsaved_document_without_savecopy_is_restored(self, tmp_path):
+        # FreeCAD before 0.20: saveAs writes the file, so the properties it
+        # clobbers (FileName, Label) must be put back exactly.
+        doc = _FakeDoc("")
+        doc.Label = "WaterCup"
+        self._run(doc, str(tmp_path))
+        assert len(doc.saved_paths) == 1
+        assert doc.FileName == ""
+        assert doc.Label == "WaterCup"
+
+
+class TestSandboxDocumentCopy:
+    """The headless pre-check must see the document the code will touch — an
+    unsaved one included. Skipping it is how generated code that aborts FreeCAD
+    reached the live session with no test at all."""
+
+    def test_saved_document_is_snapshotted(self, tmp_path):
+        source = tmp_path / "part.FCStd"
+        source.write_text("<FCStd/>")
+        doc = _FakeDocWithSaveCopy(str(source), "part")
+        copy, sandbox_dir, linked = executor._make_sandbox_copy(doc)
+        try:
+            assert copy and copy != str(source)
+            assert os.path.isfile(copy)
+            assert linked == []
+            assert doc.saved_paths == [copy]  # live state written, not re-opened on disk
+            assert doc.FileName == str(source)
+        finally:
+            if sandbox_dir:
+                import shutil
+                shutil.rmtree(sandbox_dir, ignore_errors=True)
+
+    def test_unsaved_document_is_written_out(self, tmp_path):
+        doc = _FakeDocWithSaveCopy("", "WaterCup")
+        copy, sandbox_dir, linked = executor._make_sandbox_copy(doc)
+        try:
+            assert copy and os.path.isfile(copy)
+            assert linked == []
+            assert doc.saved_paths == [copy]
+            assert doc.FileName == ""
+        finally:
+            if sandbox_dir:
+                import shutil
+                shutil.rmtree(sandbox_dir, ignore_errors=True)
+
+    def test_no_document_means_no_copy(self):
+        assert executor._make_sandbox_copy(None) == (None, None, [])
 
 
 class TestTheSnapshotIsRecordedForRestore:
@@ -683,6 +813,34 @@ class TestTheSnapshotIsRecordedForRestore:
 
         assert doc.FileName == "/tmp/part.FCStd"
         assert doc.Label == "part"
+
+
+class TestAMissingResultIsAFailure:
+    """The harness writes its result file, then exits. If the file is absent the
+    child never finished — an OCC abort unwinds nothing Python can catch, and
+    ``freecadcmd`` catches that abort itself ("Exception while processing
+    file: ...") while still exiting 0. Trusting either signal let code that
+    kills FreeCAD pass the pre-check and reach the live session."""
+
+    def test_no_result_file_fails(self, tmp_path):
+        class _FakeProc:
+            returncode = 0
+            stderr = (b"__FCAI_USER_CODE_BEGIN__\n"
+                      b"Exception while processing file: harness.py "
+                      b"[No shells or compsolids found in shape]\n")
+
+        with patch("freecad_ai.core.executor.tempfile.mktemp",
+                   side_effect=[str(tmp_path / "result.json"),
+                                str(tmp_path / "harness.py")]), patch(
+                "freecad_ai.core.executor._find_freecad_cmd",
+                return_value="/usr/bin/freecadcmd"), patch(
+                "freecad_ai.core.executor.subprocess.run",
+                return_value=_FakeProc()):
+            ok, msg = executor._sandbox_test("x = 1", timeout=5)
+
+        assert ok is False
+        assert "did not finish" in msg
+        assert "No shells" in msg
 
 
 class TestFindFreecadCmd:
