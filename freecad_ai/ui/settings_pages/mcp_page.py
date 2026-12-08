@@ -1,12 +1,14 @@
 """MCP page: servers the workbench connects to, and its own MCP server."""
 
 import logging
+import os
 import secrets
 from datetime import datetime
 
 from ..compat import QtWidgets, QtGui
 from ...agent_recipes import (
-    dialable_url, generic_snippets, render_command, reset_recipes,
+    TOKEN_ENV_REF, TOKEN_ENV_VAR, dialable_url, generic_snippets,
+    launch_line, render_command, reset_recipes, uses_env_token,
     valid_recipes)
 from ...i18n import translate
 from ...utils.secret_source import (
@@ -14,6 +16,11 @@ from ...utils.secret_source import (
 from .base import SettingsPage
 
 logger = logging.getLogger(__name__)
+
+
+def _is_windows() -> bool:
+    """No POSIX launch line there (#146); a seam the tests patch."""
+    return os.name == "nt"
 
 QDialog = QtWidgets.QDialog
 QWidget = QtWidgets.QWidget
@@ -230,6 +237,15 @@ class McpPage(SettingsPage):
         form.addRow(translate("SettingsDialog", "Command:"), self._copy_row(
             self.agent_command_edit, "command"))
 
+        # Shown only for an env_token agent with a cmd:/file: token (#146).
+        # Label and row are hidden together: QFormLayout.setRowVisible is
+        # Qt 6.4+ only, and FreeCAD 1.0 ships PySide2.
+        self.agent_launch_edit = QLineEdit()
+        self.agent_launch_edit.setReadOnly(True)
+        self.agent_launch_label = QLabel(translate("SettingsDialog", "Launch:"))
+        self.agent_launch_row = self._copy_row(self.agent_launch_edit, "launch")
+        form.addRow(self.agent_launch_label, self.agent_launch_row)
+
         self.agent_note_label = QLabel()
         self.agent_note_label.setWordWrap(True)
         self.agent_note_label.setOpenExternalLinks(True)
@@ -276,15 +292,32 @@ class McpPage(SettingsPage):
         kind = secret_source_kind(field)
         return f"<token from {kind}:>" if kind else (field or None)
 
+    def _env_form(self, recipe):
+        """Whether ``recipe``'s command names TOKEN_ENV_VAR instead of the
+        token: its agent expands ${VAR}, and the token is a cmd:/file:
+        source (#146). A literal token renders as before."""
+        return (uses_env_token(recipe) and secret_source_kind(
+            self.mcp_server_auth_token_edit.text()) is not None)
+
     def _agent_texts(self, token):
-        """url/header/json/command for ``token``; command "" without a recipe."""
+        """url/header/json/command/launch for ``token``; command and
+        launch are "" without a recipe, launch also outside the env form."""
         host, port = self._parse_server_address(
             self.mcp_server_host_edit.text(), self.mcp_server_port_edit.text())
         texts = dict(generic_snippets(dialable_url(host, port), token))
+        texts["command"] = texts["launch"] = ""
         i = self.agent_combo.currentIndex()
-        texts["command"] = (
-            render_command(self._agent_valid[i], texts["url"], token)
-            if 0 <= i < len(self._agent_valid) else "")
+        if 0 <= i < len(self._agent_valid):
+            recipe = self._agent_valid[i]
+            if self._env_form(recipe):
+                # Neither text holds the token, so Copy never reads it.
+                texts["command"] = render_command(
+                    recipe, texts["url"], TOKEN_ENV_REF)
+                if not _is_windows():
+                    texts["launch"] = launch_line(
+                        recipe, self.mcp_server_auth_token_edit.text()) or ""
+            else:
+                texts["command"] = render_command(recipe, texts["url"], token)
         return texts
 
     def _copy_agent_text(self, key):
@@ -308,6 +341,10 @@ class McpPage(SettingsPage):
         self.agent_url_edit.setText(texts["url"])
         self.agent_header_edit.setText(texts["header"])
         self.agent_json_edit.setPlainText(texts["json"])
+        self.agent_launch_edit.setText(texts["launch"])
+        self.agent_launch_edit.setCursorPosition(0)
+        self.agent_launch_label.setVisible(bool(texts["launch"]))
+        self.agent_launch_row.setVisible(bool(texts["launch"]))
         i = self.agent_combo.currentIndex()
         if not 0 <= i < len(self._agent_valid):
             self.agent_command_edit.setText("")
@@ -319,12 +356,38 @@ class McpPage(SettingsPage):
         docs = recipe["docs_url"]
         link = f'<a href="{docs}">{docs}</a>'
         if recipe["tested"]:
-            self.agent_note_label.setText(link)
+            note = link
         else:
-            self.agent_note_label.setText(translate(
+            note = translate(
                 "SettingsDialog",
-                "From that tool's docs, not tested by the maintainer.")
-                + " " + link)
+                "From that tool's docs, not tested by the maintainer.") \
+                + " " + link
+        token_note = self._token_note(recipe)
+        if token_note:
+            note = token_note + "<br>" + note
+        self.agent_note_label.setText(note)
+
+    def _token_note(self, recipe):
+        """Where this agent's config gets the token from, for a cmd:/file:
+        token (#146); "" for a literal one, which works as it always did."""
+        if secret_source_kind(self.mcp_server_auth_token_edit.text()) is None:
+            return ""
+        if not uses_env_token(recipe):
+            return translate(
+                "SettingsDialog",
+                "This agent's config will contain the token in plain text.")
+        if _is_windows():
+            return translate(
+                "SettingsDialog",
+                "This agent reads the token from the {var} environment "
+                "variable; set it before starting the agent. Not tested on "
+                "Windows.").format(var=TOKEN_ENV_VAR)
+        return translate(
+            "SettingsDialog",
+            "This agent reads the token from the {var} environment variable. "
+            "Start it with the launch line, e.g. as a shell alias or a "
+            ".desktop Exec= line. Commands the agent runs can read the "
+            "variable too.").format(var=TOKEN_ENV_VAR)
 
     def _reset_agent_recipes(self):
         answer = QMessageBox.question(

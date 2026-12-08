@@ -241,8 +241,8 @@ def test_typing_a_cmd_token_runs_nothing(page, run_counter):
 
 @posix
 def test_copy_resolves_the_token(page, qapp):
-    page.load(_agent_cfg())
-    page.agent_combo.setCurrentIndex(page.agent_combo.findText("Claude Code"))
+    # An agent without env_token (#146) still gets the literal token.
+    page.load(_agent_cfg([UNTESTED]))
     page.mcp_server_auth_token_edit.setText("cmd:printf s3cret")
     page._copy_agent_text("command")
     copied = qapp.clipboard().text()
@@ -268,6 +268,67 @@ def test_literal_token_copy_unchanged(page, qapp):
     assert qapp.clipboard().text() == "Authorization: Bearer tok"
     page._copy_agent_text("url")
     assert qapp.clipboard().text() == "http://127.0.0.1:30000/mcp"
+
+
+def _pick(page, name):
+    page.agent_combo.setCurrentIndex(page.agent_combo.findText(name))
+
+
+@posix
+def test_cmd_source_claude_command_uses_env_ref(page, qapp, run_counter):
+    page.load(_agent_cfg())
+    _pick(page, "Claude Code")
+    page.mcp_server_auth_token_edit.setText("cmd:printf s3cret")
+    assert page.agent_command_edit.text().endswith(
+        "-H 'Authorization: Bearer ${FREECAD_MCP_TOKEN}'")
+    page._copy_agent_text("command")
+    assert "s3cret" not in qapp.clipboard().text()
+    assert run_counter == []
+
+
+@posix
+def test_launch_row_shows_and_copies(page, qapp, run_counter):
+    page.load(_agent_cfg())
+    _pick(page, "Claude Code")
+    page.mcp_server_auth_token_edit.setText("cmd:printf s3cret")
+    assert not page.agent_launch_row.isHidden()
+    assert not page.agent_launch_label.isHidden()
+    assert page.agent_launch_edit.text() == \
+        'FREECAD_MCP_TOKEN="$(printf s3cret)" claude'
+    page._copy_agent_text("launch")
+    assert qapp.clipboard().text() == page.agent_launch_edit.text()
+    assert run_counter == []
+    assert "commands the agent runs" in page.agent_note_label.text().lower()
+
+
+def test_literal_token_hides_launch_row(page):
+    page.load(_agent_cfg())
+    _pick(page, "Claude Code")
+    assert page.agent_launch_row.isHidden()
+    assert page.agent_launch_label.isHidden()
+    assert page.agent_command_edit.text().endswith(
+        "-H 'Authorization: Bearer tok'")
+
+
+@posix
+def test_switching_agent_toggles_launch_row(page):
+    page.load(_agent_cfg())
+    page.mcp_server_auth_token_edit.setText("cmd:printf s3cret")
+    _pick(page, "Gemini CLI")
+    assert page.agent_launch_row.isHidden()
+    assert "plain text" in page.agent_note_label.text()
+    _pick(page, "Claude Code")
+    assert not page.agent_launch_row.isHidden()
+
+
+def test_windows_has_no_launch_line(page, monkeypatch):
+    from freecad_ai.ui.settings_pages import mcp_page
+    monkeypatch.setattr(mcp_page, "_is_windows", lambda: True)
+    page.load(_agent_cfg())
+    _pick(page, "Claude Code")
+    page.mcp_server_auth_token_edit.setText("cmd:x")
+    assert page.agent_launch_row.isHidden()
+    assert "FREECAD_MCP_TOKEN" in page.agent_note_label.text()
 
 
 def test_generate_asks_before_replacing_a_source(page, monkeypatch):
