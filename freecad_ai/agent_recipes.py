@@ -5,7 +5,8 @@ here: agent CLIs change their syntax faster than we release, so the user
 must be able to fix an entry. ``DEFAULT_AGENT_RECIPES`` only seeds that
 key once and backs "Reset to defaults". Append-only, like the provider list.
 
-Stdlib only, and no ``freecad_ai.mcp`` import: ``config`` reads this module.
+Stdlib only (plus the stdlib-only ``utils.secret_source``), and no
+``freecad_ai.mcp`` import: ``config`` reads this module.
 """
 
 import copy
@@ -14,8 +15,18 @@ import os
 import shlex
 import string
 
+from .utils.secret_source import secret_source_kind
+
+# The variable an agent reads the token from when FreeCAD AI's token is a
+# cmd:/file: source (#146). Not MCP_AUTH_TOKEN, which the server reads.
+TOKEN_ENV_VAR = "FREECAD_MCP_TOKEN"
+TOKEN_ENV_REF = "${" + TOKEN_ENV_VAR + "}"
+
 # Each syntax is copied from the docs_url page. Only Claude Code was run by
-# the maintainer. Codex is absent on purpose: `codex mcp add` takes a bearer
+# the maintainer. "env_token": the agent expands ${VAR} in the headers it
+# stores; for Claude Code that was verified 2026-12-08 on 2.1.337 (a header
+# stored by `claude mcp add -H` in ~/.claude.json is expanded on connect).
+# The others document expansion only for stdio `env`, so they don't get it. Codex is absent on purpose: `codex mcp add` takes a bearer
 # token only via an environment-variable name, not as a header.
 DEFAULT_AGENT_RECIPES = (
     {
@@ -24,6 +35,7 @@ DEFAULT_AGENT_RECIPES = (
         "header_arg": " -H {header}",
         "docs_url": "https://code.claude.com/docs/en/mcp",
         "tested": True,
+        "env_token": True,
     },
     {
         "name": "Gemini CLI",
@@ -43,6 +55,7 @@ DEFAULT_AGENT_RECIPES = (
 
 _FIELDS = {"name": str, "template": str, "header_arg": str,
            "docs_url": str, "tested": bool}
+_OPTIONAL = {"env_token": bool}
 _ALLOWED = {"template": {"url", "header_args"}, "header_arg": {"header"}}
 
 
@@ -75,6 +88,9 @@ def _problem(entry) -> str | None:
     for key, kind in _FIELDS.items():
         if not isinstance(entry.get(key), kind):
             return f"field {key!r} missing or not {kind.__name__}"
+    for key, kind in _OPTIONAL.items():
+        if key in entry and not isinstance(entry[key], kind):
+            return f"field {key!r} is not {kind.__name__}"
     for key, allowed in _ALLOWED.items():
         try:
             unknown = _placeholders(entry[key]) - allowed
@@ -111,6 +127,28 @@ def render_command(recipe: dict, url: str, token: str | None) -> str:
     return recipe["template"].format(url=url, header_args=header_args)
 
 
+def uses_env_token(recipe: dict) -> bool:
+    """Whether ``recipe``'s agent expands ${VAR} in the headers it stores."""
+    return recipe.get("env_token") is True
+
+
+def launch_line(recipe: dict, source: str) -> str | None:
+    """A POSIX shell line starting the agent with the token in
+    ``TOKEN_ENV_VAR``, read from the cmd:/file: ``source``; None for a
+    literal token. Nothing is run here: the user's shell runs it."""
+    source = (source or "").strip()
+    kind = secret_source_kind(source)
+    if kind is None:
+        return None
+    spec = source[len(kind) + 1:].strip()
+    if kind == "file":
+        # Expanded as resolve_secret() does: inside quotes the shell wouldn't.
+        path = os.path.expandvars(os.path.expanduser(spec))
+        spec = f"cat {shlex.quote(path)}"
+    prog = recipe["template"].split()[0]
+    return f'{TOKEN_ENV_VAR}="$({spec})" {prog}'
+
+
 def generic_snippets(url: str, token: str | None) -> dict:
     """URL, header line and a JSON block: built in code, never stale."""
     server: dict = {"type": "http", "url": url}
@@ -133,6 +171,27 @@ def seed_recipes(cfg) -> bool:
         return False
     cfg.mcp_agent_recipes = _defaults()
     return True
+
+
+def migrate_recipes(cfg) -> bool:
+    """Give an unedited, pre-#146 Claude Code entry its ``env_token``.
+
+    Only an entry equal to the old default changes; an edited one is the
+    user's, and "Reset to defaults" offers them the new form.
+    """
+    recipes = cfg.mcp_agent_recipes
+    if not isinstance(recipes, list):
+        return False
+    changed = False
+    for new in DEFAULT_AGENT_RECIPES:
+        if "env_token" not in new:
+            continue
+        old = {k: v for k, v in new.items() if k != "env_token"}
+        for i, entry in enumerate(recipes):
+            if entry == old:
+                recipes[i] = copy.deepcopy(new)
+                changed = True
+    return changed
 
 
 def reset_recipes(current: list, config_dir: str, now) -> tuple[list, str | None]:

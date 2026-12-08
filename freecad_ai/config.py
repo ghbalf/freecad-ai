@@ -980,8 +980,11 @@ def load_config() -> AppConfig:
         # into a config.json that already exists, so the user finds the key
         # there to edit. A fresh install gets no file just from loading,
         # and a failed write must never break startup.
-        from .agent_recipes import seed_recipes
-        if seed_recipes(cfg) and os.path.exists(CONFIG_FILE):
+        # An unedited pre-#146 Claude Code entry gains env_token the same way.
+        from .agent_recipes import migrate_recipes, seed_recipes
+        changed = seed_recipes(cfg)
+        changed = migrate_recipes(cfg) or changed
+        if changed and os.path.exists(CONFIG_FILE):
             try:
                 save_config(cfg)
             except OSError as e:
