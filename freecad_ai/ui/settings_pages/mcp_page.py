@@ -385,9 +385,10 @@ class McpPage(SettingsPage):
         return translate(
             "SettingsDialog",
             "This agent reads the token from the {var} environment variable. "
-            "Start it with the launch line, e.g. as a shell alias or a "
-            ".desktop Exec= line. Commands the agent runs can read the "
-            "variable too.").format(var=TOKEN_ENV_VAR)
+            "Start it with the launch line in a POSIX shell such as bash or "
+            "zsh, e.g. as an alias, a function or a wrapper script (tested on "
+            "Linux only). Commands the agent runs can read the variable "
+            "too.").format(var=TOKEN_ENV_VAR)
 
     def _reset_agent_recipes(self):
         answer = QMessageBox.question(

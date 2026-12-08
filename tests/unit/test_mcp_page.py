@@ -301,6 +301,18 @@ def test_launch_row_shows_and_copies(page, qapp, run_counter):
     assert "commands the agent runs" in page.agent_note_label.text().lower()
 
 
+@posix
+def test_launch_note_gives_only_advice_that_works(page):
+    """Review: a .desktop Exec= line runs no shell, so the launch line
+    fails there; and the launch line is tested on Linux only."""
+    page.load(_agent_cfg())
+    _pick(page, "Claude Code")
+    page.mcp_server_auth_token_edit.setText("cmd:printf s3cret")
+    note = page.agent_note_label.text()
+    assert ".desktop" not in note and "Exec=" not in note
+    assert "Linux only" in note
+
+
 def test_literal_token_hides_launch_row(page):
     page.load(_agent_cfg())
     _pick(page, "Claude Code")

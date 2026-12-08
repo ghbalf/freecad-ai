@@ -15,8 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Authorization: Bearer ${FREECAD_MCP_TOKEN}` instead of the token itself,
   so `~/.claude.json` holds no plain-text copy. A new Launch line, e.g.
   `FREECAD_MCP_TOKEN="$(secret-tool lookup …)" claude`, sets the variable
-  when you start the agent; use it as a shell alias or a `.desktop` `Exec=`
-  line. Commands the agent runs can read the variable too. Gemini CLI and
+  when you start the agent; use it in a POSIX shell such as bash or zsh, as
+  an alias, a function or a wrapper script (tested on Linux only). Commands
+  the agent runs can read the variable too. Gemini CLI and
   Qwen Code still get the literal token, and the box says so. For Codex, add
   `bearer_token_env_var = "FREECAD_MCP_TOKEN"` to the server's entry in
   `~/.codex/config.toml`. An unedited Claude Code entry is updated

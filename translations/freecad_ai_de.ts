@@ -1051,8 +1051,8 @@ Die aktuelle Liste wird zuvor in einer Sicherungsdatei im Konfigurationsverzeich
         <translation>Dieser Agent liest das Token aus der Umgebungsvariablen {var}; setzen Sie sie, bevor Sie den Agenten starten. Unter Windows nicht getestet.</translation>
     </message>
     <message>
-        <source>This agent reads the token from the {var} environment variable. Start it with the launch line, e.g. as a shell alias or a .desktop Exec= line. Commands the agent runs can read the variable too.</source>
-        <translation>Dieser Agent liest das Token aus der Umgebungsvariablen {var}. Starten Sie ihn mit der Startzeile, z. B. als Shell-Alias oder als Exec=-Zeile einer .desktop-Datei. Befehle, die der Agent ausführt, können die Variable ebenfalls lesen.</translation>
+        <source>This agent reads the token from the {var} environment variable. Start it with the launch line in a POSIX shell such as bash or zsh, e.g. as an alias, a function or a wrapper script (tested on Linux only). Commands the agent runs can read the variable too.</source>
+        <translation>Dieser Agent liest das Token aus der Umgebungsvariablen {var}. Starten Sie ihn mit der Startzeile in einer POSIX-Shell wie bash oder zsh, z. B. als Alias, Funktion oder Wrapper-Skript (nur unter Linux getestet). Befehle, die der Agent ausführt, können die Variable ebenfalls lesen.</translation>
     </message>
     <message>
         <source>Could not write the backup, nothing was changed:</source>
