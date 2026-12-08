@@ -104,6 +104,13 @@ shows the user what to run. The variable matters only on the agent's side.
    is not expanded, the Claude recipe uses `claude mcp add-json` with a
    JSON template instead, and this spec is amended.
 
+   **Verified 2026-12-08** (Claude Code 2.1.337, stub server, local scope):
+   `claude mcp add -H 'Authorization: Bearer ${FREECAD_MCP_TOKEN}'`
+   stores the reference unexpanded in `~/.claude.json` and sends the
+   variable's value on connect. With the variable unset it sends the
+   literal text and warns "Missing environment variables:
+   FREECAD_MCP_TOKEN", so the server refuses the connection.
+
 ## Non-goals
 
 - Starting agents from FreeCAD AI, or setting any variable from FreeCAD.
