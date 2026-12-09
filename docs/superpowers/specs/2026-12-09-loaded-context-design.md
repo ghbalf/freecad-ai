@@ -14,7 +14,9 @@ LM Studio and vLLM. Informational only.
 Presets for LM Studio / llama.cpp / vLLM (separate issue). Probing cloud
 providers.
 
-**Anti-goals.** An extra request to any cloud provider. Using a model's
+**Anti-goals.** An extra request to any cloud provider (cloud presets are
+never asked; a Custom profile pointed at a cloud gateway costs at most three
+GETs once per FreeCAD session — review fix, see below). Using a model's
 *maximum* context (`n_ctx_train`, `max_context_length`, `/api/show`) as if it
 were the loaded one. Loading a model just to ask.
 
@@ -52,8 +54,19 @@ the body, never trust the status.
   cut) or `loaded < window` (the chat can overflow before compaction); the
   text names the loaded size and how to raise it on each server.
 - `_check_context` runs it next to the existing check with key
-  `{model}/loaded/{n}`; the dock's once-per-chat rule applies unchanged.
+  `{model}/loaded/{n}/{case}`; the dock's once-per-chat rule applies unchanged.
 
 **Left to the builder.** Exact wording (plus German), the test layout.
 **Cost if wrong.** A misread field gives a wrong number in a note; nothing
 is blocked or changed.
+
+**Review fixes (2026-12-09).** (1) Sources that answer with an HTTP error or
+the wrong shape (e.g. a `/v1/models` list where no entry reports a context)
+go into a per-session set and are not asked again; an unreachable server
+ends the round without being remembered. (2) Only a positive int counts as
+a context size, and the whole loaded-context check in `_check_context` is
+wrapped so it can never end a turn. (3) The note key includes which of the
+two warnings applies, so the milder one can't hide the stronger one.
+Deferred: llama.cpp `-np N` without unified KV (per-request context is
+n_ctx/N), redirects carrying the bearer key (pre-existing in `_http_post`),
+`cmd:` keys resolved once more per probe.

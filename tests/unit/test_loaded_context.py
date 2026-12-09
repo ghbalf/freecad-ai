@@ -133,7 +133,7 @@ def test_failures_are_silent():
 
 
 def test_a_found_value_is_cached_but_none_is_not():
-    answers = {}
+    answers = {"http://host:11434/api/ps": {"models": []}}
     c = _client(answers, provider="ollama", model="qwen3:8b",
                 base="http://host:11434/v1")
     assert c.loaded_context() is None
@@ -179,3 +179,57 @@ def test_warns_when_prompt_and_tools_do_not_fit():
 def test_warns_when_compact_above_is_larger_than_loaded():
     msg = loaded_context_warning("x" * 400, None, 64000, 4096)
     assert "4096" in msg and "64000" in msg and "Compact above" in msg
+
+
+# --- review fixes -----------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _fresh_probe_memory():
+    from freecad_ai.llm import client as client_mod
+    client_mod._NOT_THIS_SERVER.clear()
+    yield
+    client_mod._NOT_THIS_SERVER.clear()
+
+
+OPENROUTER_MODELS = {"data": [{"id": "openai/gpt-5", "context_length": 400000},
+                              {"id": "anthropic/claude", "context_length": 200000}]}
+
+
+def test_a_server_that_reports_nothing_is_asked_once_per_session():
+    """Custom pointed at a cloud gateway: three GETs once, then never again."""
+    answers = {"https://gw.example/v1/models": OPENROUTER_MODELS}
+    c = _client(answers, model="openai/gpt-5", base="https://gw.example/v1")
+    assert c.loaded_context() is None
+    assert len(c.gets) == 3
+    assert c.loaded_context() is None
+    c2 = _client(answers, model="openai/gpt-5", base="https://gw.example/v1")
+    assert c2.loaded_context() is None
+    assert len(c.gets) == 3 and c2.gets == []
+
+
+def test_a_model_not_loaded_yet_is_asked_again():
+    """Only the source that answered in the right shape is asked again."""
+    answers = {"http://host:1234/v1/models": LMSTUDIO_V1,
+               "http://host:1234/api/v0/models": LMSTUDIO_V0,
+               "http://host:1234/api/ps": LMSTUDIO_PS}
+    c = _client(answers, model="text-embedding-nomic-embed-text-v1.5")
+    assert c.loaded_context() is None
+    c.gets.clear()
+    assert c.loaded_context() is None
+    assert [u for u, _ in c.gets] == ["http://host:1234/api/v0/models"]
+
+
+def test_an_unreachable_server_stops_the_round_but_is_not_forgotten():
+    answers = {"http://host:1234/v1/models": urllib.error.URLError("refused")}
+    c = _client(answers, model="m")
+    assert c.loaded_context() is None
+    assert len(c.gets) == 1
+    answers["http://host:1234/v1/models"] = VLLM_MODELS
+    assert c.loaded_context() == 2048
+
+
+@pytest.mark.parametrize("bad", ["4096", True, 4096.5, -1, 0, None, [4096]])
+def test_only_a_positive_int_counts(bad):
+    data = {"data": [{"id": "m", "max_model_len": bad}]}
+    c = _client({"http://host:1234/v1/models": data}, model="m")
+    assert c.loaded_context() is None

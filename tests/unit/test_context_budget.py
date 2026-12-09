@@ -125,13 +125,13 @@ def test_the_warning_comes_before_a_failing_request(qapp, tmp_config_dir):
 def test_the_loaded_context_gets_its_own_note(qapp, tmp_config_dir):
     """Ollama/llama.cpp/LM Studio/vLLM report what they loaded (#158 part 1)."""
     notes = _run([[text("ok"), DONE]], 64000, loaded=1024, registry=_registry())
-    assert [k for k, _ in notes] == ["m/loaded/1024"]
+    assert [k for k, _ in notes] == ["m/loaded/1024/fixed"]
     assert "1024" in notes[0][1]
 
 
 def test_both_notes_when_both_limits_are_too_small(qapp, tmp_config_dir):
     notes = _run([[text("ok"), DONE]], 4000, loaded=1024, registry=_registry())
-    assert [k for k, _ in notes] == ["m/4000", "m/loaded/1024"]
+    assert [k for k, _ in notes] == ["m/4000", "m/loaded/1024/fixed"]
 
 
 def test_a_big_enough_loaded_context_is_quiet(qapp, tmp_config_dir):
@@ -141,7 +141,28 @@ def test_a_big_enough_loaded_context_is_quiet(qapp, tmp_config_dir):
 
 def test_the_loaded_context_is_checked_without_a_window(qapp, tmp_config_dir):
     notes = _run([[text("ok"), DONE]], 0, loaded=1024, registry=_registry())
-    assert [k for k, _ in notes] == ["m/loaded/1024"]
+    assert [k for k, _ in notes] == ["m/loaded/1024/fixed"]
+
+
+def test_the_two_loaded_notes_have_different_keys(qapp, tmp_config_dir):
+    """The milder "below Compact above" note must not hide the "won't fit" one."""
+    milder = _run([[text("ok"), DONE]], 64000, loaded=4096,
+                  registry=_registry(), filter_names={"small"})
+    stronger = _run([[text("ok"), DONE]], 64000, loaded=4096,
+                    registry=_registry())
+    assert milder[0][0] != stronger[0][0]
+
+
+def test_a_probe_that_raises_does_not_break_the_turn(qapp, tmp_config_dir):
+    conv = Conversation(messages=[{"role": "user", "content": "hi"}])
+    worker = cw._LLMWorker(conv, "S", registry=_registry())
+    errors = []
+    worker.error_occurred.connect(errors.append)
+    client = ScriptedClient([[text("ok"), DONE]])
+    client.context_window = 64000
+    client.loaded_context = lambda: "4096"
+    run_worker(worker, client)
+    assert errors == []
 
 
 def test_one_note_per_turn_across_tool_rounds(qapp, tmp_config_dir):

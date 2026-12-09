@@ -47,6 +47,18 @@ def fixed_part_warning(system_prompt: str, tools, window: int) -> str | None:
                       window=window)
 
 
+def loaded_context_case(system_prompt: str, tools, window: int,
+                        loaded: int | None) -> str | None:
+    """Which loaded-context warning applies: ``"fixed"`` (prompt + tools
+    don't fit), ``"window"`` (the chat can outgrow it before compaction)
+    or None."""
+    if not loaded:
+        return None
+    if estimate_tokens(system_prompt) + estimate_tokens(tools) > loaded:
+        return "fixed"
+    return "window" if window > loaded else None
+
+
 def loaded_context_warning(system_prompt: str, tools, window: int,
                            loaded: int | None) -> str | None:
     """The warning text, or None, for the context the server loaded.
@@ -54,24 +66,23 @@ def loaded_context_warning(system_prompt: str, tools, window: int,
     ``loaded`` is what a local server reports it runs the model with
     (``LLMClient.loaded_context``); None means it didn't say.
     """
-    if not loaded:
+    case = loaded_context_case(system_prompt, tools, window, loaded)
+    if case is None:
         return None
     total = estimate_tokens(system_prompt) + estimate_tokens(tools)
-    if total > loaded:
+    if case == "fixed":
         msg = translate(
             "ChatDockWidget",
             "⚠ The server runs this model with a context of {loaded} tokens, "
             "but the system prompt and tool definitions alone need ~{total}. "
             "Requests will fail or be cut off.")
-    elif window > loaded:
+    else:
         msg = translate(
             "ChatDockWidget",
             "⚠ The server runs this model with a context of {loaded} tokens, "
             "less than this profile's \"Compact above\" setting ({window}), "
             "so the chat can overflow before it is compacted. Lower "
             "\"Compact above\" or raise the server's context.")
-    else:
-        return None
     msg += " " + translate(
         "ChatDockWidget",
         "To raise it: Ollama OLLAMA_CONTEXT_LENGTH (or num_ctx in a "

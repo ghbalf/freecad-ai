@@ -238,12 +238,36 @@ def _classify_openai_stream_error(error: dict) -> "LLMError":
     return LLMError(text, kind=kind)
 
 
+# Probe URLs (#158) that answered like a different kind of server: an
+# HTTP error, or JSON without the fields that server always sends. Asked
+# once per FreeCAD session, so a Custom profile pointed at a cloud gateway
+# costs three GETs once, not three per request.
+_NOT_THIS_SERVER: set[str] = set()
+
+
+class _NotThisServer(Exception):
+    """The response doesn't have the shape this probe reads."""
+
+
+def _ctx_int(value):
+    """A context size is a positive int; anything else counts as unknown."""
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def _entries(data, key):
+    if not isinstance(data, dict) or not isinstance(data.get(key), list):
+        raise _NotThisServer
+    return [m for m in data[key] if isinstance(m, dict)]
+
+
 def _ctx_from_ollama_ps(data, model):
     """``/api/ps``: ``models[].context_length``; a name without tag = ``:latest``."""
     want = model if ":" in model else model + ":latest"
-    for m in data.get("models") or []:
+    for m in _entries(data, "models"):
         if want in (m.get("name"), m.get("model")):
-            return m.get("context_length")
+            return _ctx_int(m.get("context_length"))
     return None
 
 
@@ -251,13 +275,19 @@ def _ctx_from_openai_models(data, model):
     """``/v1/models``: llama.cpp ``meta.n_ctx``, vLLM ``max_model_len``.
 
     llama.cpp serves one model under its file path, whatever name the
-    profile uses, so a single entry that reports a context counts.
+    profile uses, so a single entry that reports a context counts. A list
+    where no entry reports one (OpenAI, gateways, Ollama, LM Studio) is
+    not this kind of server.
     """
+    entries = _entries(data, "data")
     found = {}
-    for m in data.get("data") or []:
-        n = (m.get("meta") or {}).get("n_ctx") or m.get("max_model_len")
+    for m in entries:
+        meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
+        n = _ctx_int(meta.get("n_ctx")) or _ctx_int(m.get("max_model_len"))
         if n:
             found[m.get("id")] = n
+    if entries and not found:
+        raise _NotThisServer
     if model in found:
         return found[model]
     return next(iter(found.values())) if len(found) == 1 else None
@@ -265,9 +295,12 @@ def _ctx_from_openai_models(data, model):
 
 def _ctx_from_lmstudio(data, model):
     """LM Studio ``/api/v0/models``: ``loaded_context_length`` of a loaded model."""
-    for m in data.get("data") or []:
+    entries = _entries(data, "data")
+    if entries and not any("state" in m for m in entries):
+        raise _NotThisServer
+    for m in entries:
         if m.get("id") == model and m.get("state") == "loaded":
-            return m.get("loaded_context_length")
+            return _ctx_int(m.get("loaded_context_length"))
     return None
 
 
@@ -412,8 +445,10 @@ class LLMClient:
         ``custom`` tries ``{base}/models`` (llama.cpp ``meta.n_ctx``, vLLM
         ``max_model_len``), LM Studio's ``/api/v0/models`` and Ollama's
         ``/api/ps``. Never the model's maximum (``n_ctx_train``,
-        ``max_context_length``). Cloud providers are not asked. A found
-        value is cached; None is not, as the model may load later.
+        ``max_context_length``). Cloud providers are not asked; a source
+        that answers like another kind of server is not asked again this
+        session (``_NOT_THIS_SERVER``). A found value is cached on the
+        client; None is not, as the model may load later.
         """
         if getattr(self, "_loaded_ctx", None):
             return self._loaded_ctx
@@ -431,10 +466,18 @@ class LLMClient:
         if key:
             headers["Authorization"] = f"Bearer {key}"
         for url, read in sources:
+            if url in _NOT_THIS_SERVER:
+                continue
             try:
                 n = read(self._http_get_json(url, headers), self.model)
+            except urllib.error.HTTPError:
+                _NOT_THIS_SERVER.add(url)  # 404, 401, …: not this server
+                continue
+            except OSError:
+                return None  # down or unreachable: try again next request
             except Exception:
-                continue  # unreachable, not this server, odd JSON: next one
+                _NOT_THIS_SERVER.add(url)  # not JSON, or another shape
+                continue
             if n:
                 self._loaded_ctx = n
                 return n
