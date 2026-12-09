@@ -102,3 +102,34 @@ class TestReset:
         assert first != second
         with open(first) as f:
             assert json.load(f)[0]["name"] == "Mine"
+
+
+OLD_CLAUDE = {k: v for k, v in DEFAULT_AGENT_RECIPES[0].items()
+              if k != "env_token"}
+
+
+class TestMigrateEnvToken:
+    """#146: an unedited Claude Code entry gains env_token once."""
+
+    def test_unedited_claude_entry_gains_env_token(self, staged):
+        staged.write_text(json.dumps(
+            {"mcp_agent_recipes": [OLD_CLAUDE, CUSTOM]}))
+        cfg = config_mod.load_config()
+        assert cfg.mcp_agent_recipes[0]["env_token"] is True
+        assert cfg.mcp_agent_recipes[1] == CUSTOM
+        on_disk = json.loads(staged.read_text())["mcp_agent_recipes"]
+        assert on_disk[0]["env_token"] is True
+
+    def test_migrate_leaves_edited_entry(self, staged):
+        edited = dict(OLD_CLAUDE,
+                      template=OLD_CLAUDE["template"] + " --scope user")
+        staged.write_text(json.dumps({"mcp_agent_recipes": [edited]}))
+        assert "env_token" not in config_mod.load_config().mcp_agent_recipes[0]
+
+    def test_current_list_is_not_rewritten(self, staged, monkeypatch):
+        staged.write_text(json.dumps(
+            {"mcp_agent_recipes": list(DEFAULT_AGENT_RECIPES)}))
+        saves = []
+        monkeypatch.setattr(config_mod, "save_config", saves.append)
+        config_mod.load_config()
+        assert saves == []

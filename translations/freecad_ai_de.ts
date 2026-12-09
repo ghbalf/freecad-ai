@@ -1039,6 +1039,22 @@ Die aktuelle Liste wird zuvor in einer Sicherungsdatei im Konfigurationsverzeich
         <translation>Aus der Dokumentation dieses Werkzeugs, vom Maintainer nicht getestet.</translation>
     </message>
     <message>
+        <source>Launch:</source>
+        <translation>Starten:</translation>
+    </message>
+    <message>
+        <source>This agent's config will contain the token in plain text.</source>
+        <translation>Die Konfiguration dieses Agenten wird das Token im Klartext enthalten.</translation>
+    </message>
+    <message>
+        <source>This agent reads the token from the {var} environment variable; set it before starting the agent. Not tested on Windows.</source>
+        <translation>Dieser Agent liest das Token aus der Umgebungsvariablen {var}; setzen Sie sie, bevor Sie den Agenten starten. Unter Windows nicht getestet.</translation>
+    </message>
+    <message>
+        <source>This agent reads the token from the {var} environment variable. Start it with the launch line in a POSIX shell such as bash or zsh, e.g. as an alias, a function or a wrapper script (tested on Linux only). Commands the agent runs can read the variable too.</source>
+        <translation>Dieser Agent liest das Token aus der Umgebungsvariablen {var}. Starten Sie ihn mit der Startzeile in einer POSIX-Shell wie bash oder zsh, z. B. als Alias, Funktion oder Wrapper-Skript (nur unter Linux getestet). Befehle, die der Agent ausführt, können die Variable ebenfalls lesen.</translation>
+    </message>
+    <message>
         <source>Could not write the backup, nothing was changed:</source>
         <translation>Die Sicherung konnte nicht geschrieben werden, nichts wurde geändert:</translation>
     </message>

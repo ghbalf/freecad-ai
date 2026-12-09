@@ -5,8 +5,8 @@ import shlex
 import pytest
 
 from freecad_ai.agent_recipes import (
-    DEFAULT_AGENT_RECIPES, dialable_url, generic_snippets, render_command,
-    valid_recipes)
+    DEFAULT_AGENT_RECIPES, TOKEN_ENV_REF, dialable_url, generic_snippets,
+    launch_line, render_command, uses_env_token, valid_recipes)
 
 URL = "http://127.0.0.1:3000/mcp"
 CLAUDE = next(r for r in DEFAULT_AGENT_RECIPES if r["name"] == "Claude Code")
@@ -86,3 +86,52 @@ def test_format_spec_or_conversion_is_rejected(template):
 def test_format_spec_in_header_arg_is_rejected():
     entry = dict(DEFAULT_AGENT_RECIPES[0], header_arg=" -H {header:>9}")
     assert valid_recipes([entry])[0] == []
+
+
+# --- #146: the token from an environment variable ---------------------------
+
+def test_claude_default_uses_env_token():
+    assert uses_env_token(CLAUDE)
+    assert not any(uses_env_token(r) for r in DEFAULT_AGENT_RECIPES
+                   if r["name"] != "Claude Code")
+
+
+def test_env_ref_renders_unexpanded():
+    cmd = render_command(CLAUDE, URL, TOKEN_ENV_REF)
+    assert cmd.endswith("-H 'Authorization: Bearer ${FREECAD_MCP_TOKEN}'")
+
+
+def test_launch_line_for_cmd():
+    assert launch_line(CLAUDE, "cmd:secret-tool lookup service fc") == \
+        'FREECAD_MCP_TOKEN="$(secret-tool lookup service fc)" claude'
+
+
+def test_launch_line_strips_source():
+    assert launch_line(CLAUDE, "  cmd:  secret-tool lookup a b ") == \
+        'FREECAD_MCP_TOKEN="$(secret-tool lookup a b)" claude'
+
+
+def test_launch_line_quotes_file_path():
+    assert launch_line(CLAUDE, "file:/home/me/my token") == \
+        "FREECAD_MCP_TOKEN=\"$(cat '/home/me/my token')\" claude"
+
+
+def test_launch_line_expands_home(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    assert launch_line(CLAUDE, "file:~/tok") == \
+        'FREECAD_MCP_TOKEN="$(cat /home/me/tok)" claude'
+
+
+def test_launch_line_none_for_literal():
+    assert launch_line(CLAUDE, "abc") is None
+    assert launch_line(CLAUDE, "") is None
+
+
+def test_non_bool_env_token_is_rejected():
+    kept, warnings = valid_recipes([dict(CLAUDE, env_token="yes")])
+    assert kept == [] and "env_token" in warnings[0]
+
+
+def test_missing_env_token_is_valid():
+    old = {k: v for k, v in CLAUDE.items() if k != "env_token"}
+    assert valid_recipes([old])[0] == [old]

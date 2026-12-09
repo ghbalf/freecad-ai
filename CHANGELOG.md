@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **External agents read a keyring or file token from an environment variable
+  (#146).** When the MCP server's bearer token is a `cmd:` or `file:` source,
+  the Claude Code command in "Connect an external agent" now stores
+  `Authorization: Bearer ${FREECAD_MCP_TOKEN}` instead of the token itself,
+  so `~/.claude.json` holds no plain-text copy. A new Launch line, e.g.
+  `FREECAD_MCP_TOKEN="$(secret-tool lookup …)" claude`, sets the variable
+  when you start the agent; use it in a POSIX shell such as bash or zsh, as
+  an alias, a function or a wrapper script (tested on Linux only). Commands
+  the agent runs can read the variable too. Gemini CLI and
+  Qwen Code still get the literal token, and the box says so. For Codex, add
+  `bearer_token_env_var = "FREECAD_MCP_TOKEN"` to the server's entry in
+  `~/.codex/config.toml`. An unedited Claude Code entry is updated
+  automatically; an edited one gets the new form from "Reset to defaults".
+  A literal token works exactly as before.
 - **Warning when the prompt and tools alone don't fit (#158).** The system
   prompt and tool definitions go out with every request (about 16,600
   tokens in Act mode with all built-in tools). When they exceed the

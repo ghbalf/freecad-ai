@@ -128,7 +128,10 @@ RECORDED = {
         "combos": 0, "spins": 0, "fields": 4, "buttons": 2},
     "Connect an external agent": {
         # #139: URL / header / command fields, four Copy buttons + Reset.
-        "checkboxes": (), "combos": 1, "spins": 0, "fields": 3, "buttons": 5},
+        # #146 added the Launch field and its Copy button. They are hidden
+        # unless the token is a cmd:/file: source, so the shot needs no
+        # retake: re-rendered 2026-12-08, pixel-identical to master's render.
+        "checkboxes": (), "combos": 1, "spins": 0, "fields": 4, "buttons": 6},
     "Editor": {
         "checkboxes": (
             "Open hooks and user tools in the OS-default editor (instead of "
