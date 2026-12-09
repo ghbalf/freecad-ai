@@ -351,20 +351,34 @@ class _LLMWorker(QThread):
                                         tools=tools)
 
     def _check_context(self, client, tools):
-        """Warn when prompt + tools alone exceed the profile's window (#158).
+        """Warn when prompt + tools alone exceed the profile's window, or
+        when a local server loaded less context than they or the window
+        need (#158).
 
         Here rather than on the GUI thread: the schemas are final only now,
         and building them may fetch deferred MCP parameters. Before the
         request, so the note is there when the server rejects it."""
-        from ..core.context_budget import fixed_part_warning
+        from ..core.context_budget import (
+            fixed_part_warning, loaded_context_warning)
         window = getattr(client, "context_window", 0)
         key = f"{client.model}/{window}"
-        if not window or key in self._context_keys:
-            return
-        msg = fixed_part_warning(self.system_prompt, tools, window)
-        if msg:
-            self._context_keys.add(key)
-            self._emit(self.context_note, key, msg)
+        if window and key not in self._context_keys:
+            msg = fixed_part_warning(self.system_prompt, tools, window)
+            if msg:
+                self._context_keys.add(key)
+                self._emit(self.context_note, key, msg)
+        # What a local server says it loaded; cloud clients answer None
+        # without a request. A model that isn't loaded yet is asked again
+        # before the next request.
+        probe = getattr(client, "loaded_context", None)
+        loaded = probe() if probe else None
+        key = f"{client.model}/loaded/{loaded}"
+        if loaded and key not in self._context_keys:
+            msg = loaded_context_warning(self.system_prompt, tools, window,
+                                         loaded)
+            if msg:
+                self._context_keys.add(key)
+                self._emit(self.context_note, key, msg)
 
     def _memo_describe(self, data_url):
         """describe_fn, once per image per turn, with one status note.

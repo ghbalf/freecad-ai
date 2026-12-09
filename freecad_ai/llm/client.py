@@ -238,6 +238,39 @@ def _classify_openai_stream_error(error: dict) -> "LLMError":
     return LLMError(text, kind=kind)
 
 
+def _ctx_from_ollama_ps(data, model):
+    """``/api/ps``: ``models[].context_length``; a name without tag = ``:latest``."""
+    want = model if ":" in model else model + ":latest"
+    for m in data.get("models") or []:
+        if want in (m.get("name"), m.get("model")):
+            return m.get("context_length")
+    return None
+
+
+def _ctx_from_openai_models(data, model):
+    """``/v1/models``: llama.cpp ``meta.n_ctx``, vLLM ``max_model_len``.
+
+    llama.cpp serves one model under its file path, whatever name the
+    profile uses, so a single entry that reports a context counts.
+    """
+    found = {}
+    for m in data.get("data") or []:
+        n = (m.get("meta") or {}).get("n_ctx") or m.get("max_model_len")
+        if n:
+            found[m.get("id")] = n
+    if model in found:
+        return found[model]
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
+def _ctx_from_lmstudio(data, model):
+    """LM Studio ``/api/v0/models``: ``loaded_context_length`` of a loaded model."""
+    for m in data.get("data") or []:
+        if m.get("id") == model and m.get("state") == "loaded":
+            return m.get("loaded_context_length")
+    return None
+
+
 class LLMClient:
     """Unified client for multiple LLM providers."""
 
@@ -371,6 +404,49 @@ class LLMClient:
         result = {str(c).lower() for c in caps} if isinstance(caps, list) else None
         self._ollama_caps_cache = result
         return result
+
+    def loaded_context(self) -> int | None:
+        """The context the server runs this model with, if it says (#158).
+
+        Only local servers report it: ``ollama`` asks ``/api/ps``;
+        ``custom`` tries ``{base}/models`` (llama.cpp ``meta.n_ctx``, vLLM
+        ``max_model_len``), LM Studio's ``/api/v0/models`` and Ollama's
+        ``/api/ps``. Never the model's maximum (``n_ctx_train``,
+        ``max_context_length``). Cloud providers are not asked. A found
+        value is cached; None is not, as the model may load later.
+        """
+        if getattr(self, "_loaded_ctx", None):
+            return self._loaded_ctx
+        root = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
+        if self.provider_name == "ollama":
+            sources = [(f"{root}/api/ps", _ctx_from_ollama_ps)]
+        elif self.provider_name == "custom":
+            sources = [(f"{self.base_url}/models", _ctx_from_openai_models),
+                       (f"{root}/api/v0/models", _ctx_from_lmstudio),
+                       (f"{root}/api/ps", _ctx_from_ollama_ps)]
+        else:
+            return None
+        headers = {"User-Agent": "FreeCAD-AI"}
+        key = self._resolve_api_key()
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        for url, read in sources:
+            try:
+                n = read(self._http_get_json(url, headers), self.model)
+            except Exception:
+                continue  # unreachable, not this server, odd JSON: next one
+            if n:
+                self._loaded_ctx = n
+                return n
+        return None
+
+    def _http_get_json(self, url: str, headers: dict) -> dict:
+        """One short GET for server metadata: no retries, 3 s timeout."""
+        self._check_ssl(url)
+        ctx = self._ssl_ctx if url.startswith("https") else None
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, context=ctx, timeout=3) as resp:
+            return json.loads(resp.read().decode("utf-8"))
 
     def detect_capabilities(self) -> dict:
         """Detect provider/model capabilities for the Settings dialog.

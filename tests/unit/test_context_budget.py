@@ -91,13 +91,15 @@ def _registry():
     return reg
 
 
-def _run(rounds, window, **kw):
+def _run(rounds, window, loaded=None, **kw):
     conv = Conversation(messages=[{"role": "user", "content": "hi"}])
     worker = cw._LLMWorker(conv, "S", **kw)
     notes = []
     worker.context_note.connect(lambda key, msg: notes.append((key, msg)))
     client = ScriptedClient(rounds)
     client.context_window = window
+    if loaded is not None:
+        client.loaded_context = lambda: loaded
     run_worker(worker, client)
     return notes
 
@@ -118,6 +120,28 @@ def test_the_warning_comes_before_a_failing_request(qapp, tmp_config_dir):
         yield  # pragma: no cover
 
     assert len(_run([fails()], 4000, registry=_registry())) == 1
+
+
+def test_the_loaded_context_gets_its_own_note(qapp, tmp_config_dir):
+    """Ollama/llama.cpp/LM Studio/vLLM report what they loaded (#158 part 1)."""
+    notes = _run([[text("ok"), DONE]], 64000, loaded=1024, registry=_registry())
+    assert [k for k, _ in notes] == ["m/loaded/1024"]
+    assert "1024" in notes[0][1]
+
+
+def test_both_notes_when_both_limits_are_too_small(qapp, tmp_config_dir):
+    notes = _run([[text("ok"), DONE]], 4000, loaded=1024, registry=_registry())
+    assert [k for k, _ in notes] == ["m/4000", "m/loaded/1024"]
+
+
+def test_a_big_enough_loaded_context_is_quiet(qapp, tmp_config_dir):
+    assert _run([[text("ok"), DONE]], 64000, loaded=262144,
+                registry=_registry()) == []
+
+
+def test_the_loaded_context_is_checked_without_a_window(qapp, tmp_config_dir):
+    notes = _run([[text("ok"), DONE]], 0, loaded=1024, registry=_registry())
+    assert [k for k, _ in notes] == ["m/loaded/1024"]
 
 
 def test_one_note_per_turn_across_tool_rounds(qapp, tmp_config_dir):

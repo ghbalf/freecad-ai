@@ -203,6 +203,18 @@ Bitte korrigieren Sie den Code und versuchen Sie es erneut. (Versuch {}/{})</tra
         <translation>Werkzeug-Ranking in den KI-Einstellungen sendet weniger Werkzeuge.</translation>
     </message>
     <message>
+        <source>⚠ The server runs this model with a context of {loaded} tokens, but the system prompt and tool definitions alone need ~{total}. Requests will fail or be cut off.</source>
+        <translation>⚠ Der Server betreibt dieses Modell mit einem Kontext von {loaded} Token, aber System-Prompt und Werkzeugdefinitionen allein benötigen ~{total}. Anfragen werden fehlschlagen oder abgeschnitten.</translation>
+    </message>
+    <message>
+        <source>⚠ The server runs this model with a context of {loaded} tokens, less than this profile's "Compact above" setting ({window}), so the chat can overflow before it is compacted. Lower "Compact above" or raise the server's context.</source>
+        <translation>⚠ Der Server betreibt dieses Modell mit einem Kontext von {loaded} Token, weniger als die Einstellung „Komprimieren ab“ dieses Profils ({window}). Der Chat kann daher überlaufen, bevor er komprimiert wird. Senken Sie „Komprimieren ab“ oder erhöhen Sie den Kontext des Servers.</translation>
+    </message>
+    <message>
+        <source>To raise it: Ollama OLLAMA_CONTEXT_LENGTH (or num_ctx in a Modelfile), llama.cpp -c, vLLM --max-model-len, LM Studio the model's context length when loading.</source>
+        <translation>So erhöhen Sie ihn: Ollama OLLAMA_CONTEXT_LENGTH (oder num_ctx in einer Modelfile), llama.cpp -c, vLLM --max-model-len, LM Studio die Kontextlänge beim Laden des Modells.</translation>
+    </message>
+    <message>
         <source>No vision support — configure a vision MCP server or enable in Settings</source>
         <translation>Keine Bildunterstützung — Vision-MCP-Server konfigurieren oder in den Einstellungen aktivieren</translation>
     </message>

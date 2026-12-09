@@ -1,7 +1,9 @@
-"""Does the fixed part of a request fit the context setting? (#158)
+"""Does the fixed part of a request fit the context? (#158)
 
 System prompt and tool schemas go out with every request, so compacting
-the conversation can't make them smaller.
+the conversation can't make them smaller. Checked against the profile's
+"Compact above" setting and, for local servers that report it, against
+the context the server actually loaded.
 """
 
 import json
@@ -43,3 +45,36 @@ def fixed_part_warning(system_prompt: str, tools, window: int) -> str | None:
             "Tool Reranking in AI Settings sends fewer tools.")
     return msg.format(prompt=prompt, tools=tool_tokens, total=total,
                       window=window)
+
+
+def loaded_context_warning(system_prompt: str, tools, window: int,
+                           loaded: int | None) -> str | None:
+    """The warning text, or None, for the context the server loaded.
+
+    ``loaded`` is what a local server reports it runs the model with
+    (``LLMClient.loaded_context``); None means it didn't say.
+    """
+    if not loaded:
+        return None
+    total = estimate_tokens(system_prompt) + estimate_tokens(tools)
+    if total > loaded:
+        msg = translate(
+            "ChatDockWidget",
+            "⚠ The server runs this model with a context of {loaded} tokens, "
+            "but the system prompt and tool definitions alone need ~{total}. "
+            "Requests will fail or be cut off.")
+    elif window > loaded:
+        msg = translate(
+            "ChatDockWidget",
+            "⚠ The server runs this model with a context of {loaded} tokens, "
+            "less than this profile's \"Compact above\" setting ({window}), "
+            "so the chat can overflow before it is compacted. Lower "
+            "\"Compact above\" or raise the server's context.")
+    else:
+        return None
+    msg += " " + translate(
+        "ChatDockWidget",
+        "To raise it: Ollama OLLAMA_CONTEXT_LENGTH (or num_ctx in a "
+        "Modelfile), llama.cpp -c, vLLM --max-model-len, LM Studio the "
+        "model's context length when loading.")
+    return msg.format(loaded=loaded, total=total, window=window)
