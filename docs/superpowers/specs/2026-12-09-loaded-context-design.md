@@ -26,7 +26,7 @@ their endpoint — needs presets first. (c) **Chosen** (user, 2026-12-09):
 probe the known endpoints for the `ollama` and `custom` providers and take
 the first answer that has a loaded context.
 
-**Verified responses (2026-12-09, spark-2448):**
+**Verified responses (2026-12-09, on a local test host):**
 
 | Server | Request | Loaded context field |
 |---|---|---|
