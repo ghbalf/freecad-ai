@@ -6,5 +6,12 @@ requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: FreeCAD integration tests (require AppImage)"]
-addopts = "-m 'not integration'"
+markers = [
+    "integration: FreeCAD integration tests (require AppImage)",
+    "spark: tests against LLM servers on a shared host; run only inside a booked window",
+    "spark_ollama: Spark test against Ollama",
+    "spark_llamacpp: Spark test against llama.cpp server",
+    "spark_lmstudio: Spark test against LM Studio",
+    "spark_vllm: Spark test against vLLM",
+]
+addopts = "-m 'not integration and not spark'"
