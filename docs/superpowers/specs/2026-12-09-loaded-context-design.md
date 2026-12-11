@@ -33,7 +33,7 @@ the first answer that has a loaded context.
 | Ollama 0.40.13 | `GET {root}/api/ps` | `models[].context_length` (only loaded models) |
 | llama.cpp b13119 | `GET {base}/models` | `data[].meta.n_ctx` (one model; id = file path) |
 | LM Studio llmster 0.1.5 | `GET {root}/api/v0/models` | `data[].loaded_context_length` when `state == "loaded"` |
-| vLLM | `GET {base}/models` | `data[].max_model_len` — **not yet verified** |
+| vLLM | `GET {base}/models` | `data[].max_model_len` (vLLM 0.35.0) |
 
 `{base}` = the configured base URL (…/v1); `{root}` = it without a trailing
 `/v1`. LM Studio answers `/api/ps` with HTTP 200 and an error JSON: parse

@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Asked only for the Ollama and Custom providers, never for cloud
   providers; a model the server hasn't loaded yet is asked about again
   before the next request. Informational only: nothing is blocked or
-  changed. Tested against Ollama 0.40, llama.cpp b13119 and LM Studio
-  (llmster 0.1.5) on Linux; vLLM not yet.
+  changed. Tested against Ollama 0.40, llama.cpp b13119, LM Studio
+  (llmster 0.1.5) and vLLM 0.35.0 on Linux.
 - **External agents read a keyring or file token from an environment variable
   (#146).** When the MCP server's bearer token is a `cmd:` or `file:` source,
   the Claude Code command in "Connect an external agent" now stores
