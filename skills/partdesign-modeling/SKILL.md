@@ -1,6 +1,6 @@
 ---
 name: partdesign-modeling
-description: "Model like a CAD professional: meaningful origin, named parameters in a VarSet, fully constrained sketches."
+description: "Use when building a PartDesign model the user will edit or reuse (parametric, editable, \"proper\" models): meaningful origin, named parameters in a VarSet, fully constrained sketches."
 ---
 
 # PartDesign Modeling Practice
