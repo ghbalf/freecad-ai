@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **New skill `partdesign-modeling`** (`skills/partdesign-modeling/SKILL.md`).
+  Modeling practice for parametric PartDesign models: a meaningful origin, named
+  parameters in a VarSet, fully constrained sketches. The model loads it when the
+  user asks for an editable model, or call it with `/partdesign-modeling`.
+  `create_primitive` and `create_body` now tell the model to keep one connected
+  solid per Body: FreeCAD 1.0.x silently drops a disconnected solid at the next
+  feature, 1.1+ keeps a multi-solid Body, and neither flags it.
+  ([#163](https://github.com/ghbalf/freecad-ai/pull/163); thanks @s-light)
 - **`list_documents` shows which document links to which** (`freecad_ai/tools/freecad_tools.py`).
   Each document lists the open documents that link into it directly
   ("linked from A, B"), and a document FreeCAD loaded only partially, because it
