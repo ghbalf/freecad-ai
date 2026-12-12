@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`list_documents` shows which document links to which** (`freecad_ai/tools/freecad_tools.py`).
+  Each document lists the open documents that link into it directly
+  ("linked from A, B"), and a document FreeCAD loaded only partially, because it
+  was reached through a link, is marked as partial. Direct links are read from each
+  object's `OutList`, because `getDependentDocuments()` also lists indirect ones.
+  ([#167](https://github.com/ghbalf/freecad-ai/pull/167); thanks @s-light)
 - **The chat names the context your local server actually loaded (#158).**
   Ollama, llama.cpp, LM Studio and vLLM report the context they run a model
   with, which is often much smaller than the model can do (Ollama's default
