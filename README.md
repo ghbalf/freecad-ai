@@ -303,7 +303,7 @@ Tool calling is enabled by default. Disable it by setting `enable_tools: false` 
 | `edit_spreadsheet` | Change, add or remove spreadsheet cells by alias or address |
 | `delete_object` | Delete an object (a Body with its features); refuses while other objects still use it |
 | `export_model` | Export to STL, STEP, or IGES |
-| `import_dxf` | Import a DXF drawing as shapes, or as one sketch in a Body |
+| `import_file` | Import STEP, IGES, BREP, STL, OBJ, DXF or SVG; drawings can become a sketch in a Body |
 | `execute_code` | Fallback: run arbitrary Python |
 | `undo` | Undo last N operations, or undo until a named transaction |
 | `redo` | Redo previously undone operations |

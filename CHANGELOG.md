@@ -16,13 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   direction is detected, like `pocket_sketch`. Until now an agent had to
   subtract cylinders and cones, which leaves no editable hole feature. The
   hole rule in the Act prompt names it.
-- **`import_dxf`: DXF drawings in, without a dialog (#184).** Uses FreeCAD's
-  DXF importer, as shapes or (`mode: "sketch"`) as one sketch, placed in a
-  Body on its XY/XZ/YZ plane when `body_name` is given. The importer's options
-  dialog, which in the GUI would block the call until someone clicks it, is
-  switched off for the import and the user's setting restored. The active
-  document stays the same, and the result lists what arrived and the
-  drawing's size (`4 lines, 1 circle (60 x 30 mm)`).
+- **`import_file`: STEP, IGES, BREP, STL, OBJ, DXF and SVG in (#184).** The
+  counterpart of `export_model`; the importer is picked by extension. STEP
+  keeps the file's names and assembly structure; STL/OBJ arrive as meshes,
+  and the result says a mesh is not a solid. A DXF or SVG drawing can become
+  one sketch (`mode: "sketch"`), placed in a Body on its XY/XZ/YZ plane when
+  `body_name` is given. In the GUI, FreeCAD's DXF importer opens an options
+  dialog that would block the call until someone clicks it: it is switched
+  off for the import and the user's setting restored. The active document
+  stays the same, and the result lists what arrived and its size
+  (`2 solids, 1125.66 mm³ (42 x 12 x 10 mm)`, `4 lines, 1 circle (60 x 30 mm)`).
 - **Angles in degrees or radians, in every tool** (`freecad_ai/tools/angles.py`).
   A plain number is in degrees. The tools that take angles
   (`create_sketch`, `edit_sketch`, `revolve_sketch`, `transform_object`,

@@ -1,4 +1,4 @@
-"""create_hole (PartDesign::Hole with countersink/counterbore) and import_dxf (#184)."""
+"""create_hole (PartDesign::Hole with countersink/counterbore) and import_file (#184)."""
 
 import math
 
@@ -134,15 +134,15 @@ other = App.newDocument("Other")
 App.setActiveDocument(doc.Name)
 pref = App.ParamGet("User parameter:BaseApp/Preferences/Mod/Draft")
 pref.SetBool("dxfShowDialog", True)
-from freecad_ai.tools.import_tools import _handle_import_dxf
+from freecad_ai.tools.import_tools import _handle_import_file
 """
 
 
-class TestImportDxf:
+class TestImportDrawing:
     def test_import_as_shapes(self, run_freecad_script):
         result = run_freecad_script(_DXF + """
 before = set(o.Name for o in doc.Objects)
-r = _handle_import_dxf(filepath=path)
+r = _handle_import_file(filepath=path)
 new = [o for o in doc.Objects if o.Name not in before]
 results["data"] = {"ok": r.success, "error": r.error, "output": r.output,
                    "edges": sum(len(o.Shape.Edges) for o in new if o.TypeId == "Part::Feature"),
@@ -164,7 +164,7 @@ results["data"] = {"ok": r.success, "error": r.error, "output": r.output,
 from freecad_ai.tools.freecad_tools import _handle_create_body
 b = _handle_create_body(label="Body").data["name"]
 before = set(o.Name for o in doc.Objects)
-r = _handle_import_dxf(filepath=path, mode="sketch", body_name=b)
+r = _handle_import_file(filepath=path, mode="sketch", body_name=b)
 doc.recompute()
 new = [o for o in doc.Objects if o.Name not in before]
 sk = doc.getObject(r.data["name"]) if r.success else None
@@ -186,9 +186,90 @@ results["data"] = {"ok": r.success, "error": r.error, "output": r.output,
 
     def test_missing_file(self, run_freecad_script):
         result = run_freecad_script("""
-from freecad_ai.tools.import_tools import _handle_import_dxf
-r = _handle_import_dxf(filepath="/nonexistent/x.dxf")
+from freecad_ai.tools.import_tools import _handle_import_file
+r = _handle_import_file(filepath="/nonexistent/x.dxf")
 results["data"] = {"ok": r.success, "error": r.error}
 """)
         assert result["ok"], result.get("error")
         assert result["data"]["ok"] is False and "not found" in result["data"]["error"]
+
+
+# A 20 x 10 x 5 box and a default cylinder (r 2, h 10) at x = 40, written by
+# FreeCAD in each format.
+_MODEL = """
+import os, Part, MeshPart
+src = App.newDocument("Src")
+box = src.addObject("Part::Box", "Box"); box.Length = 20; box.Width = 10; box.Height = 5
+cyl = src.addObject("Part::Cylinder", "Cyl"); cyl.Placement.Base = App.Vector(40, 0, 0)
+src.recompute()
+d = os.path.dirname(RESULT_FILE)
+Part.export([box, cyl], d + "/m.step"); Part.export([box, cyl], d + "/m.iges")
+box.Shape.exportBrep(d + "/m.brep")
+MeshPart.meshFromShape(Shape=box.Shape, LinearDeflection=0.1).write(d + "/m.stl")
+open(d + "/m.svg", "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="30mm" '
+    'viewBox="0 0 60 30"><rect x="0" y="0" width="60" height="30" fill="none" stroke="black"/>'
+    '<circle cx="15" cy="15" r="3" fill="none" stroke="black"/></svg>')
+open(d + "/m.xyz", "w").write("x")
+App.closeDocument("Src")
+other = App.newDocument("Other")
+App.setActiveDocument(doc.Name)
+from freecad_ai.tools.import_tools import _handle_import_file
+r = _handle_import_file(filepath=d + "/m.{ext}"{extra})
+doc.recompute()
+results["data"] = {{"ok": r.success, "error": r.error, "output": r.output,
+                   "data": r.data if r.success else None,
+                   "types": sorted(o.TypeId for o in doc.Objects),
+                   "active": App.ActiveDocument.Name, "doc": doc.Name,
+                   "other_empty": len(other.Objects) == 0}}
+"""
+
+
+def _import(run, ext, extra=""):
+    result = run(_MODEL.format(ext=ext, extra=extra))
+    assert result["ok"], result.get("error")
+    d = result["data"]
+    if d["ok"]:
+        assert d["active"] == d["doc"] and d["other_empty"]
+    return d
+
+
+class TestImportFile:
+    def test_step_keeps_solids(self, run_freecad_script):
+        d = _import(run_freecad_script, "step")
+        assert d["ok"], d["error"]
+        assert "2 solids" in d["output"]
+        assert "1125.66 mm³" in d["output"]
+        assert "42 x 12 x 10 mm" in d["output"]   # the cylinder reaches y = -2
+        assert d["data"]["solids"] == 2
+
+    def test_iges_imports_something(self, run_freecad_script):
+        """Import.insert silently imports nothing from IGES; Part.insert works."""
+        d = _import(run_freecad_script, "iges")
+        assert d["ok"], d["error"]
+        assert "Part::Feature" in d["types"]
+
+    def test_brep(self, run_freecad_script):
+        d = _import(run_freecad_script, "brep")
+        assert d["ok"], d["error"]
+        assert "1 solid," in d["output"] and "20 x 10 x 5 mm" in d["output"]
+
+    def test_stl_is_a_mesh_and_says_so(self, run_freecad_script):
+        d = _import(run_freecad_script, "stl")
+        assert d["ok"], d["error"]
+        assert d["types"] == ["Mesh::Feature"]
+        assert "12 facets" in d["output"] and "not a solid" in d["output"]
+
+    def test_svg_as_sketch(self, run_freecad_script):
+        d = _import(run_freecad_script, "svg", ', mode="sketch"')
+        assert d["ok"], d["error"]
+        assert d["types"] == ["Sketcher::SketchObject"]
+        assert "60 x 30 mm" in d["output"]
+
+    def test_sketch_mode_is_for_drawings_only(self, run_freecad_script):
+        d = _import(run_freecad_script, "step", ', mode="sketch"')
+        assert d["ok"] is False and "DXF, SVG" in d["error"]
+        assert d["types"] == []
+
+    def test_unsupported_extension(self, run_freecad_script):
+        d = _import(run_freecad_script, "xyz")
+        assert d["ok"] is False and "supported: STEP" in d["error"]
