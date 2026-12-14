@@ -7,6 +7,7 @@ Tools are designed to be called by the LLM via structured tool calling.
 import os
 
 from .registry import ToolParam, ToolDefinition, ToolResult
+from .angles import ANGLE_UNIT_PARAM, to_degrees, to_radians
 from ..core.executor import execute_code
 
 
@@ -671,6 +672,31 @@ def _read_planar_selection():
 
 # ── create_sketch ───────────────────────────────────────────
 
+def _constraint_value(c) -> str:
+    """A dimension constraint's value as the tools take it: Angle in degrees."""
+    if c.Type == "Angle":
+        return f"{round(to_degrees(c.Value, 'rad'), 6):g}°"
+    return f"{c.Value}"
+
+
+def _constraint_status(sketch, under_hint: str = "") -> str:
+    """' Fully constrained.' / ' Under-constrained (N DOF remaining)…' / ' Over-constrained…'.
+
+    ``sketch.solve()`` returns a status code (0 = solved, negative = conflicting
+    or redundant constraints), not the degrees of freedom; the count is
+    ``sketch.DoF`` (FreeCAD 1.0+).
+    """
+    try:
+        if sketch.solve() < 0:
+            return " Over-constrained — remove conflicting or redundant constraints."
+        dof = sketch.DoF
+    except Exception:
+        return ""
+    if dof > 0:
+        return f" Under-constrained ({dof} DOF remaining){under_hint}."
+    return " Fully constrained."
+
+
 def _handle_create_sketch(
     plane: str = "XY",
     body_name: str = "",
@@ -680,6 +706,7 @@ def _handle_create_sketch(
     offset: float = 0.0,
     support: str = "",
     face: str = "",
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Create a sketch with geometry and constraints."""
     import FreeCAD as App
@@ -825,8 +852,8 @@ def _handle_create_sketch(
                     cx = geo.get("cx", geo.get("x", 0))
                     cy = geo.get("cy", geo.get("y", 0))
                     r = geo.get("radius", 10)
-                    start_angle = geo.get("start_angle", 0)
-                    end_angle = geo.get("end_angle", 3.14159)
+                    start_angle = to_radians(geo.get("start_angle", 0), angle_unit)
+                    end_angle = to_radians(geo.get("end_angle", 180), angle_unit)
                     sketch.addGeometry(Part.ArcOfCircle(
                         Part.Circle(App.Vector(cx, cy, 0), App.Vector(0, 0, 1), r),
                         start_angle, end_angle))
@@ -919,7 +946,8 @@ def _handle_create_sketch(
                         v = con[key]
                         # Ensure numeric args are ints (geometry/point indices) or float (value)
                         if key == "value":
-                            args.append(float(v))
+                            args.append(to_radians(v, angle_unit) if con_type == "Angle"
+                                        else float(v))
                         elif isinstance(v, float):
                             args.append(int(v))
                         else:
@@ -931,7 +959,6 @@ def _handle_create_sketch(
 
         # Report all constraints — dimension ones marked as bindable
         constraint_count = sketch.ConstraintCount
-        constraint_status = ""
         _DIMENSION_TYPES = {
             "Distance", "DistanceX", "DistanceY", "Radius", "Angle",
         }
@@ -941,7 +968,7 @@ def _handle_create_sketch(
                 c = sketch.Constraints[ci]
                 if c.Type in _DIMENSION_TYPES:
                     constraint_details.append(
-                        f"Constraints[{ci}]: {c.Type} = {c.Value}  ← bindable"
+                        f"Constraints[{ci}]: {c.Type} = {_constraint_value(c)}  ← bindable"
                     )
                 else:
                     constraint_details.append(
@@ -950,24 +977,8 @@ def _handle_create_sketch(
         except Exception:
             pass
 
-        try:
-            if sketch.FullyConstrained:
-                constraint_status = " Fully constrained."
-            else:
-                dof = sketch.solve()
-                if dof > 0:
-                    constraint_status = (
-                        f" Under-constrained ({dof} DOF remaining)"
-                        " — add constraints to fully define the sketch."
-                    )
-                elif dof < 0:
-                    constraint_status = (
-                        " Over-constrained — remove redundant constraints."
-                    )
-                else:
-                    constraint_status = " Fully constrained."
-        except Exception:
-            pass
+        constraint_status = _constraint_status(
+            sketch, " — add constraints to fully define the sketch")
 
         constraint_info = ""
         if constraint_details:
@@ -1022,11 +1033,14 @@ CREATE_SKETCH = ToolDefinition(
                   "line: {x1,y1,x2,y2}, "
                   "rectangle: {x,y,width,height}, "
                   "circle: {cx,cy,radius}, "
-                  "arc: {cx,cy,radius,start_angle,end_angle}.",
+                  "arc: {cx,cy,radius,start_angle,end_angle} (angles in degrees, "
+                  "counter-clockwise from +X).",
                   required=False, items={"type": "object"}),
         ToolParam("constraints", "array",
-                  "List of Sketcher constraints. Each has 'type' plus constraint-specific params "
-                  "(e.g. {type:'Distance',object1:'Edge1',value:50}).",
+                  "List of Sketcher constraints. Each has 'type', first (geometry index), "
+                  "optional first_pos/second/second_pos, and value for dimensions "
+                  "(e.g. {type:'Distance', first:0, value:50}; "
+                  "{type:'Angle', first:0, value:30} — Angle values in degrees).",
                   required=False, items={"type": "object"}),
         ToolParam("label", "string", "Display label for the sketch", required=False, default=""),
         ToolParam("offset", "number", "Offset the sketch along the plane normal (e.g. offset=40 on XY places sketch at z=40)", required=False, default=0.0),
@@ -1041,6 +1055,7 @@ CREATE_SKETCH = ToolDefinition(
                   "Get face names from list_faces. Requires `support`. The face "
                   "must be planar.",
                   required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_create_sketch,
 )
@@ -1380,6 +1395,7 @@ def _handle_edit_sketch(
     remove_constraints: list | None = None,
     clear_all: bool = False,
     label: str = "",
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Add/remove geometry and constraints on an existing sketch."""
     import FreeCAD as App
@@ -1454,8 +1470,8 @@ def _handle_edit_sketch(
                     cx = geo.get("cx", geo.get("x", 0))
                     cy = geo.get("cy", geo.get("y", 0))
                     r = geo.get("radius", 10)
-                    start_angle = geo.get("start_angle", 0)
-                    end_angle = geo.get("end_angle", 3.14159)
+                    start_angle = to_radians(geo.get("start_angle", 0), angle_unit)
+                    end_angle = to_radians(geo.get("end_angle", 180), angle_unit)
                     sketch.addGeometry(Part.ArcOfCircle(
                         Part.Circle(App.Vector(cx, cy, 0), App.Vector(0, 0, 1), r),
                         start_angle, end_angle))
@@ -1538,7 +1554,8 @@ def _handle_edit_sketch(
                     if key in con:
                         v = con[key]
                         if key == "value":
-                            args.append(float(v))
+                            args.append(to_radians(v, angle_unit) if con_type == "Angle"
+                                        else float(v))
                         elif isinstance(v, float):
                             args.append(int(v))
                         else:
@@ -1569,7 +1586,7 @@ def _handle_edit_sketch(
                 c = sketch.Constraints[ci]
                 if c.Type in _DIMENSION_TYPES:
                     constraint_details.append(
-                        f"Constraints[{ci}]: {c.Type} = {c.Value}  <- bindable"
+                        f"Constraints[{ci}]: {c.Type} = {_constraint_value(c)}  <- bindable"
                     )
                 else:
                     constraint_details.append(
@@ -1578,20 +1595,7 @@ def _handle_edit_sketch(
         except Exception:
             pass
 
-        status = ""
-        try:
-            if sketch.FullyConstrained:
-                status = " Fully constrained."
-            else:
-                dof = sketch.solve()
-                if dof > 0:
-                    status = f" Under-constrained ({dof} DOF remaining)."
-                elif dof < 0:
-                    status = " Over-constrained — remove redundant constraints."
-                else:
-                    status = " Fully constrained."
-        except Exception:
-            pass
+        status = _constraint_status(sketch)
 
         warn_info = ""
         if warnings:
@@ -1660,7 +1664,8 @@ EDIT_SKETCH = ToolDefinition(
                   "line: {type:'line',x1,y1,x2,y2}, "
                   "rectangle: {type:'rectangle',x,y,width,height}, "
                   "circle: {type:'circle',cx,cy,radius}, "
-                  "arc: {type:'arc',cx,cy,radius,start_angle,end_angle}, "
+                  "arc: {type:'arc',cx,cy,radius,start_angle,end_angle} (degrees, "
+                  "counter-clockwise from +X), "
                   "polygon: {type:'polygon',points:[[x,y],...]}.",
                   required=False, items={"type": "object"}),
         ToolParam("remove_geometries", "array",
@@ -1675,12 +1680,14 @@ EDIT_SKETCH = ToolDefinition(
                   "{type:'Horizontal', first:0}, "
                   "{type:'Coincident', first:0, first_pos:2, second:1, second_pos:1}, "
                   "{type:'Distance', first:0, value:25.0}, "
+                  "{type:'Angle', first:0, value:30} (Angle values in degrees), "
                   "{type:'DistanceX', first:0, first_pos:1, second:0, second_pos:2, value:40, expression:'Vars.width'}.",
                   required=False, items={"type": "object"}),
         ToolParam("remove_constraints", "array",
                   "Constraint indices to remove (0-based, highest-first).",
                   required=False, items={"type": "integer"}),
         ToolParam("label", "string", "New label for the sketch", required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_edit_sketch,
 )
@@ -1859,8 +1866,13 @@ def _handle_revolve_sketch(
     subtractive: bool = False,
     body_name: str = "",
     label: str = "",
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Revolve a sketch around an axis (Revolution or Groove)."""
+    try:
+        angle = to_degrees(angle, angle_unit)
+    except ValueError as e:
+        return ToolResult(success=False, output="", error=str(e))
 
     def do(doc):
         sketch = _get_object(doc, sketch_name)
@@ -1919,6 +1931,7 @@ REVOLVE_SKETCH = ToolDefinition(
         ToolParam("body_name", "string", "Explicit body name (use when multiple bodies exist)",
                   required=False, default=""),
         ToolParam("label", "string", "Display label for the feature", required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_revolve_sketch,
 )
@@ -2210,9 +2223,14 @@ def _handle_transform_object(
     rotate_axis_z: float = 1.0,
     rotate_angle: float = 0.0,
     relative: bool = True,
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Move and/or rotate an object, relative to its current placement by default."""
     import FreeCAD as App
+    try:
+        rotate_angle = to_degrees(rotate_angle, angle_unit)
+    except ValueError as e:
+        return ToolResult(success=False, output="", error=str(e))
 
     def do(doc):
         obj = _get_object(doc, object_name)
@@ -2273,6 +2291,7 @@ TRANSFORM_OBJECT = ToolDefinition(
         ToolParam("rotate_angle", "number", "Rotation angle in degrees", required=False, default=0.0),
         ToolParam("relative", "boolean", "Apply relative to the current placement "
                   "(default). False = absolute overwrite.", required=False, default=True),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_transform_object,
 )
@@ -2293,8 +2312,13 @@ def _handle_duplicate_object(
     rotate_axis_z: float = 1.0,
     rotate_angle: float = 0.0,
     label: str = "",
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Duplicate an object (independent parametric copy), optionally offsetting it."""
+    try:
+        rotate_angle = to_degrees(rotate_angle, angle_unit)
+    except ValueError as e:
+        return ToolResult(success=False, output="", error=str(e))
 
     def do(doc):
         obj = _get_object(doc, object_name)
@@ -2360,6 +2384,7 @@ DUPLICATE_OBJECT = ToolDefinition(
         ToolParam("rotate_axis_z", "number", "Rotation axis Z component", required=False, default=1.0),
         ToolParam("rotate_angle", "number", "Rotation angle for the copy in degrees", required=False, default=0.0),
         ToolParam("label", "string", "Label for the copy (default '<original>_Copy')", required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_duplicate_object,
 )
@@ -5085,8 +5110,13 @@ def _handle_polar_pattern(
     angle: float = 360.0,
     occurrences: int = 2,
     label: str = "",
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Create a PartDesign::PolarPattern repeating a feature around an axis."""
+    try:
+        angle = to_degrees(angle, angle_unit)
+    except ValueError as e:
+        return ToolResult(success=False, output="", error=str(e))
 
     def do(doc):
         feature = _get_object(doc, feature_name)
@@ -5144,6 +5174,7 @@ POLAR_PATTERN = ToolDefinition(
         ToolParam("angle", "number", "Total angular span in degrees (360 = full circle)", required=False, default=360.0),
         ToolParam("occurrences", "integer", "Number of occurrences (including the original)"),
         ToolParam("label", "string", "Display label for the pattern", required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_polar_pattern,
 )
@@ -5321,6 +5352,7 @@ def _handle_multi_transform(
     label: str = "",
     # Backward compat: old callers may pass feature_name as str
     feature_name: str = None,
+    angle_unit: str = "deg",
 ) -> ToolResult:
     """Chain multiple transformation steps (linear, polar, mirror) into one MultiTransform feature."""
 
@@ -5428,7 +5460,7 @@ def _handle_multi_transform(
                             return ToolResult(success=False, output="", error=f"Step {i}: reference '{parts[0]}' not found")
                     else:
                         return ToolResult(success=False, output="", error=f"Step {i}: invalid axis '{axis}'")
-                sub.Angle = step.get("angle", 360.0)
+                sub.Angle = to_degrees(step.get("angle", 360.0), angle_unit)
                 sub.Occurrences = step.get("occurrences", 2)
                 sub_features.append(sub)
                 descriptions.append(f"polar({axis_upper}, {sub.Angle}°, {sub.Occurrences}x)")
@@ -5514,6 +5546,7 @@ MULTI_TRANSFORM = ToolDefinition(
                       "required": ["type"],
                   }),
         ToolParam("label", "string", "Display label for the MultiTransform", required=False, default=""),
+        ANGLE_UNIT_PARAM,
     ],
     handler=_handle_multi_transform,
 )
