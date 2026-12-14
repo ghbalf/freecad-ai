@@ -1857,6 +1857,160 @@ POCKET_SKETCH = ToolDefinition(
 )
 
 
+# ── create_hole ────────────────────────────────────────────
+
+_HOLE_HEADS = {"none": "None", "countersink": "Countersink", "counterbore": "Counterbore"}
+
+
+def _handle_create_hole(
+    sketch_name: str,
+    diameter: float,
+    depth: float = 0.0,
+    head: str = "none",
+    head_diameter: float = 0.0,
+    head_depth: float = 0.0,
+    countersink_angle: float = 90.0,
+    drill_point: str = "angled",
+    body_name: str = "",
+    label: str = "",
+    angle_unit: str = "deg",
+) -> ToolResult:
+    """Drill a PartDesign::Hole at every circle of a sketch (#184)."""
+    head_key = str(head or "none").lower()
+    if head_key not in _HOLE_HEADS:
+        return ToolResult(success=False, output="",
+                          error=f"head must be one of {', '.join(_HOLE_HEADS)}, not {head!r}")
+    if drill_point not in ("angled", "flat"):
+        return ToolResult(success=False, output="",
+                          error=f"drill_point must be 'angled' or 'flat', not {drill_point!r}")
+    if not diameter or diameter <= 0:
+        return ToolResult(success=False, output="", error="diameter must be greater than 0")
+    if head_key != "none":
+        if not head_diameter or head_diameter <= 0:
+            return ToolResult(success=False, output="",
+                              error=f"a {head_key} needs head_diameter (mm)")
+        if head_diameter <= diameter:
+            return ToolResult(success=False, output="",
+                              error=f"head_diameter ({head_diameter}) must be larger than "
+                                    f"the hole diameter ({diameter})")
+        if head_key == "counterbore" and (not head_depth or head_depth <= 0):
+            return ToolResult(success=False, output="", error="a counterbore needs head_depth (mm)")
+    try:
+        angle = to_degrees(countersink_angle, angle_unit)
+    except ValueError as e:
+        return ToolResult(success=False, output="", error=str(e))
+
+    def do(doc):
+        sketch = _get_object(doc, sketch_name)
+        if not sketch:
+            hint = _suggest_similar(doc, sketch_name, "Sketcher")
+            return ToolResult(success=False, output="", error=f"Sketch '{sketch_name}' not found.{hint}")
+        circles = sum(1 for g in sketch.Geometry
+                      if g.__class__.__name__ == "Circle"
+                      and not getattr(g, "Construction", False))
+        if not circles:
+            return ToolResult(success=False, output="",
+                              error=f"Sketch '{sketch.Label}' has no circles: a hole is drilled "
+                                    "at the centre of every circle in the sketch")
+        if body_name:
+            body = _get_object(doc, body_name)
+            if not body:
+                hint = _suggest_similar(doc, body_name, "Body")
+                return ToolResult(success=False, output="", error=f"Body '{body_name}' not found.{hint}")
+        else:
+            body = _find_body_for(doc, sketch)
+        if not body:
+            return ToolResult(success=False, output="",
+                              error=f"No PartDesign body found for sketch '{sketch_name}'")
+
+        hole = body.newObject("PartDesign::Hole", label or "Hole")
+        hole.Profile = sketch
+        hole.Diameter = diameter
+        if depth and depth > 0:
+            hole.DepthType = "Dimension"
+            hole.Depth = depth
+        else:
+            hole.DepthType = "ThroughAll"
+        hole.DrillPoint = "Angled" if drill_point == "angled" else "Flat"
+        hole.HoleCutType = _HOLE_HEADS[head_key]
+        if head_key != "none":
+            hole.HoleCutDiameter = head_diameter
+        if head_key == "counterbore":
+            hole.HoleCutDepth = head_depth
+        if head_key == "countersink":
+            hole.HoleCutCountersinkAngle = angle
+
+        # Drill into the material whichever side of the face the sketch's
+        # normal points to, like pocket_sketch.
+        vol_before = body.Shape.Volume if body.Shape and not body.Shape.isNull() else 0
+        removed = {}
+        for rev in (False, True):
+            hole.Reversed = rev
+            doc.recompute()
+            ok = hole.Shape and not hole.Shape.isNull() and hole.Shape.isValid()
+            removed[rev] = (vol_before - body.Shape.Volume) if ok else 0
+        hole.Reversed = removed[True] > removed[False] + 1e-6
+        doc.recompute()
+        if max(removed.values()) <= 1e-6:
+            return ToolResult(success=False, output="",
+                              error=f"The hole from '{sketch.Label}' removes no material: "
+                                    "is the sketch on a face of the solid?")
+        sketch.Visibility = False
+
+        what = f"Ø{diameter:g} " + (f"{depth:g} mm deep" if depth and depth > 0 else "through all")
+        if head_key == "countersink":
+            what += f", countersink Ø{head_diameter:g} × {angle:g}°"
+        elif head_key == "counterbore":
+            what += f", counterbore Ø{head_diameter:g} × {head_depth:g} mm"
+        return ToolResult(
+            success=True,
+            output=(f"Created hole '{hole.Name}': {circles} hole{'s' if circles != 1 else ''} "
+                    f"at the circles of '{sketch.Label}', {what}"),
+            data={"name": hole.Name, "label": hole.Label, "holes": circles,
+                  "body_name": body.Name},
+        )
+
+    return _with_undo("Create Hole", do)
+
+
+CREATE_HOLE = ToolDefinition(
+    name="create_hole",
+    description=(
+        "Drill holes with PartDesign::Hole at the centre of every circle in a sketch, "
+        "optionally with a countersink or counterbore for screw heads. The circles' "
+        "size doesn't matter, only their centres. Put the sketch on the face the holes "
+        "start from (create_sketch with support/face); the drilling direction is "
+        "detected. Prefer this over subtracting cylinders or cones: the result stays "
+        "one editable Hole feature."
+    ),
+    category="modeling",
+    parameters=[
+        ToolParam("sketch_name", "string", "Sketch whose circles mark the hole centres"),
+        ToolParam("diameter", "number", "Hole diameter in mm"),
+        ToolParam("depth", "number", "Hole depth in mm; omit or 0 to drill through all",
+                  required=False, default=0.0),
+        ToolParam("head", "string", "Recess for a screw head", required=False,
+                  default="none", enum=["none", "countersink", "counterbore"]),
+        ToolParam("head_diameter", "number",
+                  "Outer diameter of the countersink or counterbore in mm (required with head)",
+                  required=False, default=0.0),
+        ToolParam("head_depth", "number", "Counterbore depth in mm (required for counterbore)",
+                  required=False, default=0.0),
+        ToolParam("countersink_angle", "number",
+                  "Countersink angle (90 for metric countersunk screws)",
+                  required=False, default=90.0),
+        ToolParam("drill_point", "string", "End of a blind hole", required=False,
+                  default="angled", enum=["angled", "flat"]),
+        ToolParam("body_name", "string", "Explicit body name (default: the sketch's body)",
+                  required=False, default=""),
+        ToolParam("label", "string", "Display label for the hole feature",
+                  required=False, default=""),
+        ANGLE_UNIT_PARAM,
+    ],
+    handler=_handle_create_hole,
+)
+
+
 # ── revolve_sketch ──────────────────────────────────────────
 
 def _handle_revolve_sketch(
@@ -6390,6 +6544,7 @@ ALL_TOOLS = [
     EDIT_SKETCH,
     PAD_SKETCH,
     POCKET_SKETCH,
+    CREATE_HOLE,
     REVOLVE_SKETCH,
     LOFT_SKETCHES,
     SWEEP_SKETCH,

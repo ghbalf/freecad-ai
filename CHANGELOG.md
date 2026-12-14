@@ -9,10 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`create_hole`: holes with countersink or counterbore (#184).** Drills a
+  PartDesign Hole at the centre of every circle in a sketch: through all or
+  to a depth, flat or angled end, with an optional countersink (diameter,
+  angle) or counterbore (diameter, depth) for screw heads. The drilling
+  direction is detected, like `pocket_sketch`. Until now an agent had to
+  subtract cylinders and cones, which leaves no editable hole feature. The
+  hole rule in the Act prompt names it.
+- **`import_dxf`: DXF drawings in, without a dialog (#184).** Uses FreeCAD's
+  DXF importer, as shapes or (`mode: "sketch"`) as one sketch, placed in a
+  Body on its XY/XZ/YZ plane when `body_name` is given. The importer's options
+  dialog, which in the GUI would block the call until someone clicks it, is
+  switched off for the import and the user's setting restored. The active
+  document stays the same, and the result lists what arrived and the
+  drawing's size (`4 lines, 1 circle (60 x 30 mm)`).
 - **Angles in degrees or radians, in every tool** (`freecad_ai/tools/angles.py`).
-  A plain number is in degrees. The seven tools that take angles
+  A plain number is in degrees. The tools that take angles
   (`create_sketch`, `edit_sketch`, `revolve_sketch`, `transform_object`,
-  `duplicate_object`, `polar_pattern`, `multi_transform`) accept
+  `duplicate_object`, `polar_pattern`, `multi_transform`, `create_hole`) accept
   `angle_unit: "rad"` to switch the whole call to radians, and an angle given
   as a string with its own unit (`"90 deg"`, `"90°"`, `"1.5708 rad"`) always
   uses that unit. An angle that can't be read fails the call with a message
