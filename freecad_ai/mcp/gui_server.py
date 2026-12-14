@@ -126,6 +126,12 @@ def resolve_auth_token(cfg=None):
     return token
 
 
+# Seconds a tool call waits for FreeCAD's main thread before the server answers
+# "busy" (naming the call that is running) instead of queuing it silently: a
+# client that gave up on a long call otherwise blocks every later one (#182).
+TOOL_QUEUE_TIMEOUT = 30
+
+
 def _default_backend():
     """Build the tool registry and the Qt main-thread executor.
 
@@ -138,9 +144,29 @@ def _default_backend():
     from ..tools.executor_utils import QtMainThreadToolExecutor
 
     registry = create_default_registry(include_mcp=False)
-    executor = QtMainThreadToolExecutor()
+    executor = QtMainThreadToolExecutor(queue_timeout=TOOL_QUEUE_TIMEOUT)
     executor.set_registry(registry)
     return registry, executor
+
+
+def _ignore_sigpipe():
+    """Let a write to a client that hung up raise, instead of ending FreeCAD.
+
+    Python ignores SIGPIPE when it runs as a program, but FreeCAD embeds it
+    without that setup, so SIGPIPE keeps its default action: the reply to a
+    client that gave up on a long call terminated FreeCAD (#182). Ignored,
+    the write raises BrokenPipeError, which the transport handles. A handler
+    someone else installed is left alone, and so is a call off the main
+    thread, where signal.signal() raises.
+    """
+    import signal
+    if not hasattr(signal, "SIGPIPE") or threading.current_thread() is not threading.main_thread():
+        return
+    try:
+        if signal.getsignal(signal.SIGPIPE) == signal.SIG_DFL:
+            signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    except (ValueError, OSError) as e:
+        logger.warning("Could not ignore SIGPIPE: %s", e)
 
 
 class ServerController:
@@ -188,6 +214,7 @@ class ServerController:
                                         allowed_hosts=allowed_hosts,
                                         auth_token=auth_token)
         transport.bind()  # raises OSError on the caller's thread — the point
+        _ignore_sigpipe()
 
         if self._registry is None or self._executor is None:
             self._registry, self._executor = self._backend_factory()

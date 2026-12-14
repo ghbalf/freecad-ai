@@ -84,6 +84,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An MCP client that hangs up no longer ends FreeCAD (#182).** When a
+  client gave up on a long tool call (a timeout, a crash) the call still
+  finished, and writing its reply to the closed connection terminated
+  FreeCAD, unsaved documents and all: FreeCAD embeds Python without Python's
+  usual `SIGPIPE` setting. The MCP server now ignores `SIGPIPE` when it
+  starts, so the failed write is just an error.
+- **MCP tool calls that overlap get their own results, and a busy FreeCAD
+  says so (#182).** Tool calls run one at a time on FreeCAD's main thread.
+  When calls overlapped, the second one could return an error as soon as the
+  first finished and still run afterwards, changing the document behind the
+  client's back. Each call now waits for its own result. A call that waits
+  more than 30 s for the main thread is answered at once with an error naming
+  the call that is still running (`FreeCAD is still running 'execute_code'
+  (started 95 s ago); this call ('list_documents') was not run`) and is
+  dropped, not run later. The chat still waits as long as a call takes.
 - **A sketch without constraints is no longer reported as fully constrained.**
   `create_sketch` and `edit_sketch` read the result of `sketch.solve()`, a
   status code where 0 means solved, as the remaining degrees of freedom, so

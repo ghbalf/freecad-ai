@@ -184,3 +184,116 @@ class TestRunOnMain:
         t.start()
         t.join(5)
         assert box["v"] is False
+
+
+# ── overlapping calls and a busy main thread (#182) ────────
+
+def _timed_registry(ran):
+    """'slow' blocks the GUI thread for 0.6 s; 'quick' returns at once."""
+    reg = ToolRegistry()
+
+    def slow():
+        ran.append("slow")
+        time.sleep(0.6)
+        return ToolResult(success=True, output="slow done")
+
+    def quick():
+        ran.append("quick")
+        return ToolResult(success=True, output="quick done")
+
+    for name, fn in (("slow", slow), ("quick", quick)):
+        reg.register(ToolDefinition(name=name, description=name, parameters=[], handler=fn))
+    return reg
+
+
+def _run_workers(qapp, calls, *, spin=True, seconds=5):
+    """Start each (delay, fn) on its own thread; spin the GUI loop until all end."""
+    results = [None] * len(calls)
+    threads = []
+    for i, (delay, fn) in enumerate(calls):
+        def run(i=i, delay=delay, fn=fn):
+            time.sleep(delay)
+            results[i] = (fn(), time.monotonic())
+        threads.append(threading.Thread(target=run))
+    start = time.monotonic()
+    for t in threads:
+        t.start()
+    deadline = start + seconds
+    while any(t.is_alive() for t in threads) and time.monotonic() < deadline:
+        if spin:
+            qapp.processEvents()
+        time.sleep(0.01)
+    for t in threads:
+        t.join(1)
+    assert not any(t.is_alive() for t in threads), "a worker never finished"
+    return [(r, t - start) for r, t in results]
+
+
+class TestOverlappingCalls:
+    def test_each_caller_gets_its_own_result(self, qapp):
+        """Regression: a shared wait condition + wakeAll() woke the second
+        caller when the first call finished, and it returned None."""
+        from freecad_ai.tools.executor_utils import QtMainThreadToolExecutor
+        ran = []
+        executor = QtMainThreadToolExecutor()
+        executor.set_registry(_timed_registry(ran))
+        (a, _), (b, _) = _run_workers(qapp, [
+            (0, lambda: executor.execute("slow", {})),
+            (0.1, lambda: executor.execute("quick", {})),
+        ])
+        assert a is not None and a.output == "slow done"
+        assert b is not None and b.output == "quick done"
+        assert ran == ["slow", "quick"]
+
+    def test_without_a_limit_a_queued_call_waits(self, qapp):
+        from freecad_ai.tools.executor_utils import QtMainThreadToolExecutor
+        ran = []
+        executor = QtMainThreadToolExecutor()
+        executor.set_registry(_timed_registry(ran))
+        _, (b, _) = _run_workers(qapp, [
+            (0, lambda: executor.execute("slow", {})),
+            (0.1, lambda: executor.execute("quick", {})),
+        ])
+        assert b.success
+
+    def test_busy_answer_names_the_running_call_and_drops_the_queued_one(self, qapp):
+        from freecad_ai.tools.executor_utils import QtMainThreadToolExecutor
+        ran = []
+        executor = QtMainThreadToolExecutor(queue_timeout=0.2)
+        executor.set_registry(_timed_registry(ran))
+        (a, _), (b, b_at) = _run_workers(qapp, [
+            (0, lambda: executor.execute("slow", {})),
+            (0.1, lambda: executor.execute("quick", {})),
+        ])
+        # let any stray queued event run
+        for _ in range(20):
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert a.success
+        assert b.success is False
+        assert "'slow'" in b.error and "'quick'" in b.error and "not run" in b.error
+        assert b_at < 0.55, "the busy answer must not wait for the running call"
+        assert ran == ["slow"], "a call the server gave up on must never run"
+
+    def test_busy_without_a_running_tool(self, qapp):
+        """The GUI thread is blocked by something else (a dialog, a recompute)."""
+        from freecad_ai.tools.executor_utils import QtMainThreadToolExecutor
+        ran = []
+        executor = QtMainThreadToolExecutor(queue_timeout=0.2)
+        executor.set_registry(_timed_registry(ran))
+        [(b, _)] = _run_workers(qapp, [(0, lambda: executor.execute("quick", {}))],
+                                spin=False)
+        for _ in range(20):
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert b.success is False
+        assert "main thread" in b.error and "'quick'" in b.error
+        assert ran == []
+
+
+def test_mcp_server_executor_has_a_queue_limit():
+    pytest.importorskip("PySide6.QtWidgets")
+    from freecad_ai.mcp import gui_server
+    _, executor = gui_server._default_backend()
+    assert executor.queue_timeout == gui_server.TOOL_QUEUE_TIMEOUT
+    assert 0 < gui_server.TOOL_QUEUE_TIMEOUT <= 60
