@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Angles in degrees or radians, in every tool** (`freecad_ai/tools/angles.py`).
+  A plain number is in degrees. The seven tools that take angles
+  (`create_sketch`, `edit_sketch`, `revolve_sketch`, `transform_object`,
+  `duplicate_object`, `polar_pattern`, `multi_transform`) accept
+  `angle_unit: "rad"` to switch the whole call to radians, and an angle given
+  as a string with its own unit (`"90 deg"`, `"90°"`, `"1.5708 rad"`) always
+  uses that unit. An angle that can't be read fails the call with a message
+  instead of building something else.
 - **New skill `partdesign-modeling`** (`skills/partdesign-modeling/SKILL.md`).
   Modeling practice for parametric PartDesign models: a meaningful origin, named
   parameters in a VarSet, fully constrained sketches. The model loads it when the
@@ -60,6 +68,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Arc angles and sketch `Angle` constraints are now in degrees.** Until now
+  `start_angle`/`end_angle` of an arc and the `value` of an `Angle` constraint
+  in `create_sketch` and `edit_sketch` went to FreeCAD unconverted, which
+  means radians, while every other angle in the tools was in degrees and the
+  descriptions named no unit. A caller that sends radians gets a different
+  shape now, not an error: pass `angle_unit: "rad"` to keep radians. The
+  sketch report also shows `Angle` constraints in degrees.
 - **Shorter Act prompt (#159).** 26 lines that largely repeated the tools' own
   descriptions are gone; the rules and the enclosure recipe are
   unchanged. In tests with kimi-k2.6 and a local qwen3.8 27B, tool choice
@@ -69,6 +84,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A sketch without constraints is no longer reported as fully constrained.**
+  `create_sketch` and `edit_sketch` read the result of `sketch.solve()`, a
+  status code where 0 means solved, as the remaining degrees of freedom, so
+  every sketch that solved was "Fully constrained". They now report
+  FreeCAD's own count (`Under-constrained (4 DOF remaining)` for one free
+  line). Checked on FreeCAD 1.0.1, 1.1.4 and 26.3. The `create_sketch`
+  constraint example also used keys the tool ignores (`object1:'Edge1'`); it
+  now shows `first`/`value`.
 - **A modeling step that breaks the document is undone and reported (#174).**
   FreeCAD logs most recompute failures instead of raising them, so a tool
   that created a broken feature (a sketch attached to its own Body as in
