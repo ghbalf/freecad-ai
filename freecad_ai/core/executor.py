@@ -851,6 +851,16 @@ def execute_code(code: str, timeout: int | None = None, sandbox: bool = True,
                 doc.recompute()
             except Exception:
                 pass
+        # Code that opened or created a document before failing left it
+        # active, and the next tools silently worked in it (#183). Go back to
+        # the document the code ran in, as the success path does.
+        if doc_name is not None:
+            try:
+                import FreeCAD as App
+                if doc_name in App.listDocuments():
+                    refresh_gui_for_document(App.getDocument(doc_name))
+            except Exception:
+                pass
     finally:
         sys.stdout = old_stdout
         sys.stderr = old_stderr

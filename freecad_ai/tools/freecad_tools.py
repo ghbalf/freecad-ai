@@ -4036,16 +4036,23 @@ def _handle_execute_code(code: str) -> ToolResult:
     from ..core.active_document import resolve_active_document
     from ..core.dangerous_mode import get_dangerous_mode
 
+    before = resolve_active_document()
     result = execute_code(code, skip_safety=get_dangerous_mode().active)
+    doc = resolve_active_document()
+    # Code can open, create or switch documents; the next tools follow the
+    # active one, so say so (#183).
+    changed = ""
+    if doc is not before and doc is not None:
+        changed = (f"\nActive document changed: '{before.Label if before else 'none'}' → "
+                   f"'{doc.Label}'. The next tools act on '{doc.Label}'.")
     if result.success:
         output = result.stdout.strip() if result.stdout.strip() else "Code executed successfully"
-        doc = resolve_active_document()
         data = {"stdout": result.stdout}
         if doc:
             data["document"] = doc.Name
-        return ToolResult(success=True, output=output, data=data)
+        return ToolResult(success=True, output=output + changed, data=data)
     else:
-        return ToolResult(success=False, output=result.stdout, error=result.stderr)
+        return ToolResult(success=False, output=result.stdout + changed, error=result.stderr)
 
 
 EXECUTE_CODE = ToolDefinition(
@@ -5606,6 +5613,16 @@ SELECT_GEOMETRY = ToolDefinition(
 
 # ── capture_viewport ───────────────────────────────────────
 
+def _visible_document():
+    """The document whose 3D view the viewport tools act on, or None."""
+    try:
+        import FreeCADGui as Gui
+        gdoc = Gui.ActiveDocument
+        return gdoc.Document if gdoc is not None else None
+    except Exception:
+        return None
+
+
 def _handle_capture_viewport(
     filepath: str,
     width: int = 800,
@@ -5625,10 +5642,13 @@ def _handle_capture_viewport(
     except Exception as e:
         return ToolResult(success=False, output="", error=f"Failed to write file: {e}")
 
+    doc = _visible_document()
     return ToolResult(
         success=True,
-        output=f"Screenshot saved to {filepath} ({width}x{height}, background={background})",
-        data={"filepath": filepath, "width": width, "height": height},
+        output=(f"Screenshot of '{doc.Label if doc else '?'}' saved to {filepath} "
+                f"({width}x{height}, background={background})"),
+        data={"filepath": filepath, "width": width, "height": height,
+              "document": doc.Name if doc else None},
         images=[{"mimeType": "image/png", "data": image_to_base64_png(img_bytes)}],
     )
 
@@ -5695,7 +5715,8 @@ def _handle_set_view(
     except Exception as e:
         return ToolResult(success=False, output="", error=f"Set view failed: {e}")
 
-    parts = [f"Set view to {orientation}"]
+    doc = Gui.ActiveDocument.Document
+    parts = [f"Set view to {orientation} in '{doc.Label}'"]
     if fit_all:
         parts.append("fit all")
     if projection:
@@ -5703,7 +5724,8 @@ def _handle_set_view(
     return ToolResult(
         success=True,
         output=", ".join(parts),
-        data={"orientation": orientation, "fit_all": fit_all, "projection": projection},
+        data={"orientation": orientation, "fit_all": fit_all, "projection": projection,
+              "document": doc.Name},
     )
 
 
@@ -5731,10 +5753,12 @@ SET_VIEW = ToolDefinition(
 
 def _handle_zoom_object(object_name: str) -> ToolResult:
     """Zoom the viewport to focus on a specific object."""
-    import FreeCAD as App
     import FreeCADGui as Gui
+    from ..core.active_document import get_synced_active_document
 
-    doc = App.ActiveDocument
+    # The visible document, like every other tool (App.ActiveDocument can
+    # point elsewhere, #183).
+    doc = get_synced_active_document()
     if not doc:
         return ToolResult(success=False, output="", error="No active document")
 
@@ -5755,8 +5779,8 @@ def _handle_zoom_object(object_name: str) -> ToolResult:
 
     return ToolResult(
         success=True,
-        output=f"Zoomed to object '{obj.Label}'",
-        data={"object_name": obj.Name, "label": obj.Label},
+        output=f"Zoomed to object '{obj.Label}' in '{doc.Label}'",
+        data={"object_name": obj.Name, "label": obj.Label, "document": doc.Name},
     )
 
 

@@ -99,6 +99,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the call that is still running (`FreeCAD is still running 'execute_code'
   (started 95 s ago); this call ('list_documents') was not run`) and is
   dropped, not run later. The chat still waits as long as a call takes.
+- **Code that fails no longer leaves another document active (#183).** When
+  `execute_code` ran code that opened or created a document and then raised
+  an error, the new document stayed active and the next tools silently
+  worked in it. It now returns to the document the code ran in, as it
+  already did when the code succeeded. If that isn't possible (the code
+  closed it), the result says `Active document changed: 'A' → 'B'`.
+- **The viewport tools say which document they act on (#183).** `set_view`,
+  `capture_viewport` and `zoom_object` name the document in their result
+  (`Set view to front in 'rechenschieber'`). `zoom_object` also looked in
+  FreeCAD's active document instead of the visible one, unlike every other
+  tool; it now follows the visible one too.
 - **A sketch without constraints is no longer reported as fully constrained.**
   `create_sketch` and `edit_sketch` read the result of `sketch.solve()`, a
   status code where 0 means solved, as the remaining degrees of freedom, so
