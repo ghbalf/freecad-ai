@@ -267,6 +267,7 @@ Tool calling is enabled by default. Disable it by setting `enable_tools: false` 
 | `create_sketch` | Sketch with lines, circles, arcs, rectangles + constraints (supports plane offset) |
 | `pad_sketch` | Extrude a sketch |
 | `pocket_sketch` | Cut a pocket from a sketch (auto-detects correct direction) |
+| `create_hole` | Holes at the circles of a sketch, optionally countersunk or counterbored (PartDesign Hole) |
 | `revolve_sketch` | Revolve a sketch around an axis (vase, wheel, bottle) |
 | `loft_sketches` | Loft between sketches for tapered/organic shapes |
 | `sweep_sketch` | Sweep a profile along a spine path (pipe, tube) |
@@ -302,6 +303,7 @@ Tool calling is enabled by default. Disable it by setting `enable_tools: false` 
 | `edit_spreadsheet` | Change, add or remove spreadsheet cells by alias or address |
 | `delete_object` | Delete an object (a Body with its features); refuses while other objects still use it |
 | `export_model` | Export to STL, STEP, or IGES |
+| `import_file` | Import STEP, IGES, BREP, STL, OBJ, DXF or SVG; drawings can become a sketch in a Body |
 | `execute_code` | Fallback: run arbitrary Python |
 | `undo` | Undo last N operations, or undo until a named transaction |
 | `redo` | Redo previously undone operations |

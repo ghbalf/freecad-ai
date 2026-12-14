@@ -9,6 +9,7 @@ import os
 from .registry import ToolRegistry
 from .fem_tools import RUN_FEM_ANALYSIS
 from .freecad_tools import ALL_TOOLS
+from .import_tools import IMPORT_TOOLS
 from .parameter_tools import PARAMETER_TOOLS
 
 
@@ -23,6 +24,8 @@ def create_default_registry(include_mcp: bool = True, extra_tools: list | None =
         registry.register(tool)
     registry.register(RUN_FEM_ANALYSIS)
     for tool in PARAMETER_TOOLS:
+        registry.register(tool)
+    for tool in IMPORT_TOOLS:
         registry.register(tool)
 
     # Load user extension tools

@@ -68,7 +68,7 @@ class TestAngleUnitParam:
 
 ANGLE_TOOLS = {
     "create_sketch", "edit_sketch", "revolve_sketch", "transform_object",
-    "duplicate_object", "polar_pattern", "multi_transform",
+    "duplicate_object", "polar_pattern", "multi_transform", "create_hole",
 }
 
 
