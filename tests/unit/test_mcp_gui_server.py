@@ -505,3 +505,57 @@ def test_blank_env_token_does_not_bypass_the_config_token(monkeypatch):
     """A stray-space MCP_AUTH_TOKEN must not open a server that has a token."""
     monkeypatch.setenv("MCP_AUTH_TOKEN", " ")
     assert resolve_auth_token(_token_cfg("realtok")) == "realtok"
+
+
+# ── a client that hangs up must not kill FreeCAD (#182) ────
+
+@pytest.mark.skipif(not hasattr(__import__("signal"), "SIGPIPE"), reason="no SIGPIPE on this platform")
+class TestSigpipe:
+    """FreeCAD embeds Python without Python's own signal setup, so SIGPIPE
+    keeps its default action: a reply written to a client that already hung
+    up terminated the whole process, unsaved documents and all."""
+
+    def test_start_ignores_sigpipe(self):
+        import signal
+        old = signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # FreeCAD's state
+        controller = _controller()
+        try:
+            controller.start("127.0.0.1", _free_port())
+            assert signal.getsignal(signal.SIGPIPE) == signal.SIG_IGN
+        finally:
+            controller.stop()
+            signal.signal(signal.SIGPIPE, old)
+
+    def test_start_keeps_a_custom_handler(self):
+        import signal
+        def handler(signum, frame):
+            pass
+        old = signal.signal(signal.SIGPIPE, handler)
+        controller = _controller()
+        try:
+            controller.start("127.0.0.1", _free_port())
+            assert signal.getsignal(signal.SIGPIPE) is handler
+        finally:
+            controller.stop()
+            signal.signal(signal.SIGPIPE, old)
+
+    def test_start_off_the_main_thread_does_not_raise(self):
+        import signal
+        import threading
+        old = signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        controller = _controller()
+        box = {}
+        def run():
+            try:
+                box["url"] = controller.start("127.0.0.1", _free_port())
+            except Exception as e:  # pragma: no cover - the failure we test for
+                box["error"] = e
+        try:
+            t = threading.Thread(target=run)
+            t.start()
+            t.join(10)
+            assert "error" not in box, box.get("error")
+            assert box.get("url")
+        finally:
+            controller.stop()
+            signal.signal(signal.SIGPIPE, old)

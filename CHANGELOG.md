@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`create_hole`: holes with countersink or counterbore (#184).** Drills a
+  PartDesign Hole at the centre of every circle in a sketch: through all or
+  to a depth, flat or angled end, with an optional countersink (diameter,
+  angle) or counterbore (diameter, depth) for screw heads. The drilling
+  direction is detected, like `pocket_sketch`. Until now an agent had to
+  subtract cylinders and cones, which leaves no editable hole feature. The
+  hole rule in the Act prompt names it.
+- **`import_file`: STEP, IGES, BREP, STL, OBJ, DXF and SVG in (#184).** The
+  counterpart of `export_model`; the importer is picked by extension. STEP
+  keeps the file's names and assembly structure; STL/OBJ arrive as meshes,
+  and the result says a mesh is not a solid. A DXF or SVG drawing can become
+  one sketch (`mode: "sketch"`), placed in a Body on its XY/XZ/YZ plane when
+  `body_name` is given. In the GUI, FreeCAD's DXF importer opens an options
+  dialog that would block the call until someone clicks it: it is switched
+  off for the import and the user's setting restored. The active document
+  stays the same, and the result lists what arrived and its size
+  (`2 solids, 1125.66 mm³ (42 x 12 x 10 mm)`, `4 lines, 1 circle (60 x 30 mm)`).
 - **Atlara provider preset.** An OpenAI-compatible API at
   `https://api.atlara.ai/v1` serving open-weight models plus Claude, GPT and
   Gemini on prepaid credits, listed after Synap in the Settings dialog. The
@@ -17,11 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   https://api.atlara.ai/v1/model-catalogue. Proposed by someone who works on
   Atlara, who disclosed the affiliation; no revenue share, referral or
   tracking is involved.
-
 - **Angles in degrees or radians, in every tool** (`freecad_ai/tools/angles.py`).
-  A plain number is in degrees. The seven tools that take angles
+  A plain number is in degrees. The tools that take angles
   (`create_sketch`, `edit_sketch`, `revolve_sketch`, `transform_object`,
-  `duplicate_object`, `polar_pattern`, `multi_transform`) accept
+  `duplicate_object`, `polar_pattern`, `multi_transform`, `create_hole`) accept
   `angle_unit: "rad"` to switch the whole call to radians, and an angle given
   as a string with its own unit (`"90 deg"`, `"90°"`, `"1.5708 rad"`) always
   uses that unit. An angle that can't be read fails the call with a message
@@ -93,6 +109,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An MCP client that hangs up no longer ends FreeCAD (#182).** When a
+  client gave up on a long tool call (a timeout, a crash) the call still
+  finished, and writing its reply to the closed connection terminated
+  FreeCAD, unsaved documents and all: FreeCAD embeds Python without Python's
+  usual `SIGPIPE` setting. The MCP server now ignores `SIGPIPE` when it
+  starts, so the failed write is just an error.
+- **MCP tool calls that overlap get their own results, and a busy FreeCAD
+  says so (#182).** Tool calls run one at a time on FreeCAD's main thread.
+  When calls overlapped, the second one could return an error as soon as the
+  first finished and still run afterwards, changing the document behind the
+  client's back. Each call now waits for its own result. A call that waits
+  more than 30 s for the main thread is answered at once with an error naming
+  the call that is still running (`FreeCAD is still running 'execute_code'
+  (started 95 s ago); this call ('list_documents') was not run`) and is
+  dropped, not run later. The chat still waits as long as a call takes.
+- **Code that fails no longer leaves another document active (#183).** When
+  `execute_code` ran code that opened or created a document and then raised
+  an error, the new document stayed active and the next tools silently
+  worked in it. It now returns to the document the code ran in, as it
+  already did when the code succeeded. If that isn't possible (the code
+  closed it), the result says `Active document changed: 'A' → 'B'`.
+- **The viewport tools say which document they act on (#183).** `set_view`,
+  `capture_viewport` and `zoom_object` name the document in their result
+  (`Set view to front in 'rechenschieber'`). `zoom_object` also looked in
+  FreeCAD's active document instead of the visible one, unlike every other
+  tool; it now follows the visible one too.
 - **A sketch without constraints is no longer reported as fully constrained.**
   `create_sketch` and `edit_sketch` read the result of `sketch.solve()`, a
   status code where 0 means solved, as the remaining degrees of freedom, so

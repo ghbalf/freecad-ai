@@ -9,6 +9,7 @@ evaluation runs).
 """
 import logging
 import threading
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +17,6 @@ try:
     from ..ui.compat import QtCore
     Signal = QtCore.Signal
     QObject = QtCore.QObject
-    QMutex = QtCore.QMutex
-    QWaitCondition = QtCore.QWaitCondition
     Qt = QtCore.Qt
     _HAS_QT = True
 except ImportError:
@@ -68,15 +67,20 @@ if _HAS_QT:
 
         If already on the main thread (e.g., inside optimize_iteration handler),
         executes directly to avoid deadlock.
+
+        ``queue_timeout``: how long (seconds) a call may wait for the main
+        thread before it is answered with a "busy" error instead. ``None``
+        (the chat) waits as long as it takes. A call that was answered "busy"
+        is dropped and never runs later. A call that has started always runs
+        to the end: FreeCAD can't be interrupted from another thread.
         """
         _execute_signal = Signal(str, str, object)  # tool_name, args_json, holder
 
-        def __init__(self):
+        def __init__(self, queue_timeout: float | None = None):
             QObject.__init__(self)
             MainThreadToolExecutor.__init__(self)
+            self.queue_timeout = queue_timeout
             self._execute_signal.connect(self._on_execute, Qt.QueuedConnection)
-            self._mutex = QMutex()
-            self._condition = QWaitCondition()
 
         def execute(self, tool_name: str, args: dict) -> ToolResult:
             """Call from any thread. Blocks until main thread completes."""
@@ -89,25 +93,53 @@ if _HAS_QT:
                 holder = {"result": None}
                 self._do_execute_sync(tool_name, args, holder)
                 return holder["result"]
-            # Cross-thread dispatch via signal
-            holder = {"result": None}
-            args_json = json.dumps(args)
-            self._mutex.lock()
-            self._execute_signal.emit(tool_name, args_json, holder)
-            self._condition.wait(self._mutex)
-            self._mutex.unlock()
+            # Cross-thread dispatch via signal. Each call has its own events:
+            # a shared wait condition woke every waiting caller when any call
+            # finished (#182).
+            holder = {"result": None, "started": threading.Event(),
+                      "done": threading.Event(), "dropped": False,
+                      "lock": threading.Lock()}
+            self._execute_signal.emit(tool_name, json.dumps(args), holder)
+            if self.queue_timeout is not None and not holder["started"].wait(self.queue_timeout):
+                with holder["lock"]:
+                    if not holder["started"].is_set():
+                        holder["dropped"] = True
+                        return ToolResult(success=False, output="",
+                                          error=_busy_message(tool_name, self.queue_timeout))
+            holder["done"].wait()
             return holder["result"]
 
         def _on_execute(self, tool_name, args_json, holder):
             """Runs on main thread via queued signal connection."""
             import json
-            args = json.loads(args_json)
+            with holder["lock"]:
+                if holder["dropped"]:
+                    return
+                holder["started"].set()
+            global _running
+            _running = (tool_name, time.monotonic())
             try:
-                self._do_execute_sync(tool_name, args, holder)
+                self._do_execute_sync(tool_name, json.loads(args_json), holder)
             finally:
-                self._mutex.lock()
-                self._condition.wakeAll()
-                self._mutex.unlock()
+                _running = None
+                holder["done"].set()
+
+
+# The tool call the GUI thread is running now, (name, monotonic start), shared
+# by every executor: the chat's calls and the MCP server's queue on one thread.
+_running = None
+
+
+def _busy_message(tool_name: str, waited: float) -> str:
+    running = _running
+    if running is not None:
+        name, since = running
+        return (f"FreeCAD is still running '{name}' (started "
+                f"{time.monotonic() - since:.0f} s ago); this call ('{tool_name}') "
+                f"was not run. Try again when it has finished.")
+    return (f"FreeCAD's main thread has been busy for {waited:g} s (a dialog or "
+            f"a long operation in the FreeCAD window?); this call ('{tool_name}') "
+            f"was not run. Try again later.")
 
 
 _caller = None
