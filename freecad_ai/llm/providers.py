@@ -67,8 +67,10 @@ PROVIDERS = {
         },
     },
     "deepseek": {
-        "base_url": "https://api.deepseek.com/v1",
-        "default_model": "deepseek-chat",
+        # DeepSeek V4: only deepseek-flash and deepseek-v4-pro remain;
+        # deepseek-chat / deepseek-reasoner were retired 2026-07-24.
+        "base_url": "https://api.deepseek.com",
+        "default_model": "deepseek-flash",
         "api_style": "openai",
         "supports_tools": True,
     },
