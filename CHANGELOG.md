@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **DeepSeek thinking requests no longer send `temperature`.** DeepSeek ignores
+  temperature while thinking, so the client omits the field when thinking is
+  enabled (it is still sent for the thinking-off loop).
+
 - **Shorter Act prompt (#159).** 26 lines that largely repeated the tools' own
   descriptions are gone; the rules and the enclosure recipe are
   unchanged. In tests with kimi-k2.6 and a local qwen3.8 27B, tool choice

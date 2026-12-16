@@ -45,6 +45,7 @@ def test_on_enables_thinking_with_an_effort(setting, effort):
     body = _body(setting)
     assert body["thinking"] == {"type": "enabled"}
     assert body["reasoning_effort"] == effort
+    assert "temperature" not in body
 
 
 def test_temperature_survives_for_the_non_thinking_loop():

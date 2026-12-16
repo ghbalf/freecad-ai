@@ -574,6 +574,9 @@ class LLMClient:
             elif kind == "preset":
                 body["thinking"] = {"type": "enabled"}
                 body["reasoning_effort"] = {"on": "low", "extended": "high"}[self.thinking]
+                # DeepSeek ignores temperature while thinking; omit it so the
+                # request matches the configured thinking mode cleanly.
+                body.pop("temperature", None)
 
         # An explicit Model Parameters row also works for deployment aliases
         # and custom endpoints. Never send both names or overwrite that row.
