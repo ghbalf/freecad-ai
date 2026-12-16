@@ -37,6 +37,9 @@ You are in **Act** mode. When the user asks you to create or modify geometry:
 - After modifying geometry, call App.ActiveDocument.recompute()
 - If the user asks a question (not a modeling request), answer normally without code"""
 
+
+_VISUAL_VERIFY_LINE = ('- **Verify visually:** Before reporting completion, verify the viewport capture matches the request, and fix mismatches before replying. A viewport capture is attached automatically after each change, so do not call `capture_viewport` just to see the result.\n')
+
 ACT_MODE_TOOLS = """\
 ## Mode: Act (with Tools)
 You are in **Act** mode with tool calling enabled. You have access to structured tools \
@@ -297,9 +300,12 @@ RESPONSE_FORMAT = """\
 - If you need more information to proceed, ask the user"""
 
 
-def _mode_section(mode: str, tools_enabled: bool) -> str:
+def _mode_section(mode: str, tools_enabled: bool,
+                  visual_feedback: bool = True) -> str:
     if tools_enabled and mode == "act":
-        return ACT_MODE_TOOLS
+        if visual_feedback:
+            return ACT_MODE_TOOLS
+        return ACT_MODE_TOOLS.replace(_VISUAL_VERIFY_LINE, "")
     return PLAN_MODE if mode == "plan" else ACT_MODE
 
 
@@ -309,13 +315,14 @@ def _reference_sections(tools_enabled: bool) -> list[str]:
     return [FREECAD_API_REFERENCE, CODE_CONVENTIONS, RESPONSE_FORMAT]
 
 
-def _build_static_prompt(mode: str, tools_enabled: bool) -> str:
+def _build_static_prompt(mode: str, tools_enabled: bool,
+                         visual_feedback: bool = True) -> str:
     """Build the static (instruction) part of the system prompt.
 
     This is the part the user can customize in Settings.
     """
     sections = []
-    for section in (IDENTITY, _mode_section(mode, tools_enabled),
+    for section in (IDENTITY, _mode_section(mode, tools_enabled, visual_feedback),
                     *_reference_sections(tools_enabled)):
         sections += [section, ""]
     return "\n".join(sections)
@@ -406,7 +413,8 @@ def get_default_system_prompt(mode: str = "act",
 def build_system_prompt(mode: str = "plan", agents_md: str = "",
                         tools_enabled: bool = False,
                         override: str = "",
-                        include_document_context: bool = True) -> str:
+                        include_document_context: bool = True,
+                        visual_feedback: bool = True) -> str:
     """Build the full system prompt.
 
     Args:
@@ -422,12 +430,16 @@ def build_system_prompt(mode: str = "plan", agents_md: str = "",
                   keep hitting (#47). The caller must then deliver it at the
                   tail itself — see build_document_context_block(). Skills and
                   AGENTS.md stay put: both are stable for a session.
+        visual_feedback: Whether a viewport capture is actually attached after
+                  mutations (vision-capable model or describe_image fallback).
+                  When False, omit the "Verify visually" rule so the prompt does
+                  not promise a capture that will be stripped.
     """
     # Static instructions — either user override or generated default
     if override:
         static = _adapt_override(override, mode, tools_enabled)
     else:
-        static = _build_static_prompt(mode, tools_enabled)
+        static = _build_static_prompt(mode, tools_enabled, visual_feedback)
 
     sections = [static]
 

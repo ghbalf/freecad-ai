@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   vision. The chat prompt asks it to compare the capture against the
   request before reporting completion, instead of inferring the result from
   bounding boxes.
+- **Visual-verification rule now follows actual vision availability.** The
+  Act prompt's "Verify visually" bullet is only included when a viewport
+  capture can actually reach the model (vision-capable profile or an MCP
+  `describe_image` fallback). A non-vision profile without a fallback no longer
+  gets a false promise that a screenshot is attached. Auto-capture now also
+  runs with a `describe_image` fallback, where the image is converted to text
+  before the request.
+- **Max Output Tokens settings note.** The Behavior page explains that
+  thinking-mode reasoning tokens count toward the total max-token limit.
 
 ### Fixed
 

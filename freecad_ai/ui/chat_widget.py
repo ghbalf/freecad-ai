@@ -678,7 +678,7 @@ class _LLMWorker(QThread):
         """
         try:
             cfg = get_config()
-            if not cfg.supports_vision:
+            if not (cfg.supports_vision or getattr(self, "describe_fn", None)):
                 return []
         except Exception as exc:
             logger.warning("cannot read config for viewport capture: %s", exc)
@@ -2396,15 +2396,19 @@ class ChatDockWidget(QDockWidget):
                 except Exception:
                     pass
 
+            visual_feedback = bool(cfg.supports_vision or (
+                self._vision_fallback_tool and self._tool_registry))
             system_prompt = build_system_prompt(
                 mode=mode, tools_enabled=True,
                 override=cfg.system_prompt_override,
-                include_document_context=not cfg.optimize_prompt_caching)
+                include_document_context=not cfg.optimize_prompt_caching,
+                visual_feedback=visual_feedback)
         else:
             self._tool_registry = None
             system_prompt = build_system_prompt(
                 mode=mode, override=cfg.system_prompt_override,
-                include_document_context=not cfg.optimize_prompt_caching)
+                include_document_context=not cfg.optimize_prompt_caching,
+                visual_feedback=False)
 
         # Build describe_fn for non-vision LLMs
         describe_fn = None
@@ -3026,7 +3030,8 @@ class ChatDockWidget(QDockWidget):
         cfg = get_config()
         system_prompt = build_system_prompt(
             mode=mode, override=cfg.system_prompt_override,
-            include_document_context=not cfg.optimize_prompt_caching)
+            include_document_context=not cfg.optimize_prompt_caching,
+            visual_feedback=cfg.supports_vision)
         # Same tail delivery as the main send path (#47). The turn being
         # re-sent is the [System] error message added just above.
         if cfg.optimize_prompt_caching:

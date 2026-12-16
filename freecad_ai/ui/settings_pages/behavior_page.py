@@ -46,9 +46,19 @@ class BehaviorPage(SettingsPage):
             translate("SettingsDialog",
                       "Default output cap per response.\n"
                       "A profile can set its own with a max_tokens row\n"
-                      "in its Model Parameters table.")
+                      "in its Model Parameters table.\n"
+                      "Thinking-mode reasoning tokens count toward this total\n"
+                      "max-token limit.")
         )
         fixed_layout.addRow(translate("SettingsDialog", "Max Output Tokens:"), self.max_tokens_spin)
+        self.max_tokens_note = QLabel(
+            translate("SettingsDialog",
+                      "Thinking-mode reasoning tokens count toward this "
+                      "total max-token limit.")
+        )
+        self.max_tokens_note.setWordWrap(True)
+        self.max_tokens_note.setStyleSheet("color: #888; font-size: 9pt;")
+        fixed_layout.addRow("", self.max_tokens_note)
 
         self.context_window_spin = QSpinBox()
         self.context_window_spin.setRange(4000, 1000000)
