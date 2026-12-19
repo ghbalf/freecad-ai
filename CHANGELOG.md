@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The `execute_code` dry run sees the document as it is (#165, #166, by
+  @s-light).** The sandbox pre-check worked on the last *saved* file, so code
+  that used unsaved objects failed there although it was valid, and documents
+  linked from another file were missing. It now snapshots the open document
+  and the documents it links to, unsaved edits included. Tracebacks no longer
+  repeat the whole script, and multi-line strings in the code stay as written.
 - **An MCP client that hangs up no longer ends FreeCAD (#182).** When a
   client gave up on a long tool call (a timeout, a crash) the call still
   finished, and writing its reply to the closed connection terminated
