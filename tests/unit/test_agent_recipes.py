@@ -35,6 +35,27 @@ def test_wildcard_host_shows_loopback():
     assert dialable_url("::", 3000) == "http://[::1]:3000/mcp"
 
 
+def test_wildcard_host_uses_first_remote_allowed_host():
+    # Agents on other machines dial a name from the allowlist (#190).
+    hosts = ["localhost", "192.168.1.50", "pn50"]
+    assert dialable_url("0.0.0.0", 3000, hosts) == "http://192.168.1.50:3000/mcp"
+
+
+def test_wildcard_host_with_only_loopback_names_shows_loopback():
+    assert dialable_url("0.0.0.0", 3000, []) == "http://127.0.0.1:3000/mcp"
+    assert dialable_url("0.0.0.0", 3000, ["LocalHost", "127.0.0.1", "::1"]) \
+        == "http://127.0.0.1:3000/mcp"
+
+
+def test_wildcard_ipv6_with_ipv6_entry_is_bracketed():
+    assert dialable_url("::", 3000, ["fd00::5"]) == "http://[fd00::5]:3000/mcp"
+
+
+def test_concrete_host_ignores_allowed_hosts():
+    assert dialable_url("192.168.1.7", 3000, ["pn50"]) \
+        == "http://192.168.1.7:3000/mcp"
+
+
 def test_malformed_entries_are_skipped():
     entries = [42, {"name": "x"}, {**VALID, "template": "{nope}"},
                {**VALID, "tested": "yes"}, VALID]
