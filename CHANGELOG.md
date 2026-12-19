@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The connect box shows an address other machines can dial (#190).** With
+  **Server host** `0.0.0.0`, AI Settings → MCP Servers → Connect an external
+  agent showed `http://127.0.0.1:PORT/mcp`, which works only on the FreeCAD
+  machine itself, while `0.0.0.0` exists for agents on other machines. The URL,
+  and every snippet built from it, now uses the first **Allowed Host headers**
+  entry that isn't a loopback name. With only loopback names or an empty list,
+  it still shows `127.0.0.1` (`[::1]` for `::`). A concrete Server host such
+  as a LAN IP is shown as before.
 - **FreeCAD 1.0.x keeps its settings when you also run 1.1 or later (#191).**
   FreeCAD 1.0.x keeps the workbench's settings in `~/.config/FreeCAD/FreeCADAI/`,
   the folder that FreeCAD AI before v0.13 used. Every start of FreeCAD 1.1 or

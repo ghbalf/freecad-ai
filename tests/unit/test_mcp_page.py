@@ -128,6 +128,15 @@ def test_url_follows_port_field(page):
     assert page.agent_url_edit.text() == "http://127.0.0.1:31000/mcp"
 
 
+def test_wildcard_url_follows_allowed_hosts_field(page):
+    # A 0.0.0.0 bind is for agents elsewhere: show a name they can dial (#190).
+    page.load(_agent_cfg())
+    page.mcp_server_host_edit.setText("0.0.0.0")
+    assert page.agent_url_edit.text() == "http://127.0.0.1:30000/mcp"
+    page.mcp_server_allowed_hosts_edit.setText("localhost, 192.168.1.50")
+    assert page.agent_url_edit.text() == "http://192.168.1.50:30000/mcp"
+
+
 def test_command_shows_token(page):
     page.load(_agent_cfg())
     page.agent_combo.setCurrentIndex(page.agent_combo.findText("Claude Code"))

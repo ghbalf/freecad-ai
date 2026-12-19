@@ -59,9 +59,16 @@ _OPTIONAL = {"env_token": bool}
 _ALLOWED = {"template": {"url", "header_args"}, "header_arg": {"header"}}
 
 
-def dialable_url(host: str, port: int) -> str:
-    """The URL an agent on this machine dials; a wildcard bind is not one."""
-    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
+_LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def dialable_url(host: str, port: int, allowed_hosts=()) -> str:
+    """The URL an agent dials. A wildcard bind is not an address: it means
+    "agents elsewhere", so use the first non-loopback allowed host, the name
+    those agents send; with none, the agent is on this machine (#190)."""
+    if host in ("0.0.0.0", "::"):
+        remote = [h for h in allowed_hosts if h.lower() not in _LOOPBACK_NAMES]
+        host = remote[0] if remote else {"0.0.0.0": "127.0.0.1"}.get(host, "::1")
     if ":" in host:
         host = f"[{host}]"
     return f"http://{host}:{port}/mcp"

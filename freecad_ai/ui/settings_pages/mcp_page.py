@@ -183,6 +183,7 @@ class McpPage(SettingsPage):
         layout.addWidget(self._build_agent_group())
 
         for edit in (self.mcp_server_host_edit, self.mcp_server_port_edit,
+                     self.mcp_server_allowed_hosts_edit,
                      self.mcp_server_auth_token_edit):
             edit.textChanged.connect(lambda _=None: self._refresh_agent_box())
 
@@ -304,7 +305,10 @@ class McpPage(SettingsPage):
         launch are "" without a recipe, launch also outside the env form."""
         host, port = self._parse_server_address(
             self.mcp_server_host_edit.text(), self.mcp_server_port_edit.text())
-        texts = dict(generic_snippets(dialable_url(host, port), token))
+        allowed = self._parse_allowed_hosts(
+            self.mcp_server_allowed_hosts_edit.text())
+        texts = dict(generic_snippets(
+            dialable_url(host, port, allowed), token))
         texts["command"] = texts["launch"] = ""
         i = self.agent_combo.currentIndex()
         if 0 <= i < len(self._agent_valid):
