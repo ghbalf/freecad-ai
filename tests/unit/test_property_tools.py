@@ -86,6 +86,7 @@ class TestModifyPropertyNoOpGuard:
     def test_with_undo_skips_recompute_when_requested(self, monkeypatch):
         class _Doc:
             def __init__(self):
+                self.Objects = []
                 self.recomputes = 0
                 self.commits = 0
                 self.aborts = 0
