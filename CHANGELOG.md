@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Allowed Host headers add to the defaults instead of replacing them (#189).**
+  Filling in the list used to drop the loopback names and the **Server host**
+  itself from what the server accepts: bound to `192.168.1.50` with only a
+  hostname listed, an agent dialling `192.168.1.50` got `403`. Both are now
+  always accepted, and the list adds the other names agents dial. With
+  `0.0.0.0` the list still has to name every address agents use.
+- **A refused request now says why in the Report view (#189).** A `403` for an
+  unknown `Host` header was silent in FreeCAD. The first one per value now logs
+  the `Host` that arrived and the list it was compared with, so a typo such as
+  a dot instead of a comma between two addresses shows at once.
+- **Settings warn about allowed-host entries that can never match (#189).** A
+  red line under the field names entries like `192.168.1.75.192.168.1.50` or
+  `*`; its tooltip says to list this machine's addresses, not the agents'.
 - **The connect box shows an address other machines can dial (#190).** With
   **Server host** `0.0.0.0`, AI Settings → MCP Servers → Connect an external
   agent showed `http://127.0.0.1:PORT/mcp`, which works only on the FreeCAD

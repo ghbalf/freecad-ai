@@ -939,6 +939,14 @@ als diese Anzahl Tage sind, unabhängig von den Anzahlen oben.</translation>
         <translation>Server-Port:</translation>
     </message>
     <message>
+        <source>Comma-separated addresses and names of THIS machine, as agents on other machines dial it; not the agents' own addresses. Loopback names and the Server host are always accepted.</source>
+        <translation>Kommagetrennte Adressen und Namen DIESES Rechners, so wie Agenten auf anderen Rechnern ihn aufrufen; nicht die Adressen der Agenten. Loopback-Namen und der Server-Host werden immer akzeptiert.</translation>
+    </message>
+    <message>
+        <source>Never matches: {0}. Separate entries with commas; '*' is not accepted.</source>
+        <translation>Passt nie: {0}. Trennen Sie Einträge mit Kommas; „*“ wird nicht akzeptiert.</translation>
+    </message>
+    <message>
         <source>Allowed Host headers:</source>
         <translation>Erlaubte Host-Header:</translation>
     </message>
@@ -969,12 +977,12 @@ als diese Anzahl Tage sind, unabhängig von den Anzahlen oben.</translation>
     <message>
         <source>Without a bearer token, anything that can reach this address can run FreeCAD tools, including arbitrary Python. Keep it on 127.0.0.1 unless you understand the exposure, or set a bearer token above.
 
-Leave Allowed Host headers empty for loopback-only access. Listing hosts is what makes a non-loopback bind reachable, so name only the addresses clients actually dial. "*" is not accepted — without a token, this list is the only thing limiting who can reach the server.
+Loopback names and the Server host itself are always accepted. List here the other addresses and names of this machine that agents on other machines dial (needed for 0.0.0.0 or a hostname), not the agents' own addresses. "*" is not accepted — without a token, this list is the only thing limiting who can reach the server.
 
 Host, port, allowed hosts, and the bearer token only take effect the next time the MCP server starts. Saving here does not reconfigure one that is already running.</source>
         <translation>Ohne Bearer-Token kann alles, was diese Adresse erreicht, FreeCAD-Werkzeuge ausführen, einschließlich beliebigem Python-Code. Belassen Sie sie auf 127.0.0.1, sofern Sie das Risiko nicht verstehen, oder legen Sie oben ein Bearer-Token fest.
 
-Lassen Sie die erlaubten Host-Header leer, um nur Loopback-Zugriff zu erlauben. Erst das Eintragen von Hosts macht eine Nicht-Loopback-Adresse erreichbar, nennen Sie also nur die Adressen, die Clients tatsächlich aufrufen. „*“ wird nicht akzeptiert — ohne Token begrenzt allein diese Liste, wer den Server erreichen kann.
+Loopback-Namen und der Server-Host selbst werden immer akzeptiert. Tragen Sie hier die weiteren Adressen und Namen dieses Rechners ein, die Agenten auf anderen Rechnern aufrufen (nötig bei 0.0.0.0 oder einem Hostnamen), nicht die Adressen der Agenten. „*“ wird nicht akzeptiert — ohne Token begrenzt allein diese Liste, wer den Server erreichen kann.
 
 Host, Port, erlaubte Hosts und das Bearer-Token werden erst beim nächsten Start des MCP-Servers wirksam. Speichern konfiguriert einen bereits laufenden Server nicht um.</translation>
     </message>

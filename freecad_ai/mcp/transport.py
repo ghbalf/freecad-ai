@@ -712,6 +712,9 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # carries, so it cannot seed the default Host allowlist (see __init__).
 _WILDCARD_BIND_HOSTS = frozenset({"0.0.0.0", "::"})
 
+# Distinct rejected Host values reported per server start (#189).
+_MAX_REPORTED_HOSTS = 20
+
 # Cap the Streamable HTTP request body. A negative Content-Length would make
 # rfile.read() block to EOF and pin a worker thread until the socket timeout,
 # answering nothing; an oversized one would buffer the whole body in memory.
@@ -742,7 +745,9 @@ class HTTPServerTransport:
     MCP clients send no ``Origin``; a malicious web page's ``fetch()`` always
     does, so this blocks browser drive-by tool invocation without breaking the
     documented local client. ``allowed_hosts``/``allowed_origins`` widen the
-    policy for advanced (e.g. deliberately LAN-exposed) deployments.
+    policy for advanced (e.g. deliberately LAN-exposed) deployments; the
+    hosts are added to loopback and a concrete bind address, never replace
+    them (#189). A rejected ``Host`` goes to ``report``, once per value.
 
     Neither check is access control: any local process can send a loopback
     ``Host`` and no ``Origin``, so anything already running on the machine can
@@ -753,7 +758,8 @@ class HTTPServerTransport:
     """
 
     def __init__(self, host: str = "127.0.0.1", port: int = 3000,
-                 allowed_hosts=None, allowed_origins=(), auth_token=None):
+                 allowed_hosts=None, allowed_origins=(), auth_token=None,
+                 report=None):
         self._host = host
         self._port = port
         self._handler: Callable[[dict], dict | None] | None = None
@@ -775,8 +781,18 @@ class HTTPServerTransport:
                     "interface address clients will dial (e.g. your LAN IP), "
                     "or pass allowed_hosts explicitly to opt into a wider "
                     "policy." % host)
-            allowed_hosts = _LOOPBACK_HOSTS | {host.lower()}
-        self._allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
+            allowed_hosts = ()
+        # Loopback and the address we listen on are names a client of this
+        # server sends, never a DNS-rebinding page's, so a list adds to them:
+        # replacing them 403'd the bind IP itself (#189).
+        defaults = set(_LOOPBACK_HOSTS)
+        if host.lower() not in _WILDCARD_BIND_HOSTS:
+            defaults.add(host.lower())
+        self._allowed_hosts = frozenset(
+            defaults | {h.lower() for h in allowed_hosts})
+        self._report = report or logger.warning
+        self._reported_hosts = set()
+        self._report_lock = threading.Lock()
         self._allowed_origins = frozenset(allowed_origins)
 
     @staticmethod
@@ -807,13 +823,30 @@ class HTTPServerTransport:
         one presented is missing or wrong, meaning the caller may retry
         with a credential. "ok": request may proceed.
         """
-        if self._hostname_of(host_header) not in self._allowed_hosts:
+        hostname = self._hostname_of(host_header)
+        if hostname not in self._allowed_hosts:
+            self._report_rejected_host(hostname)
             return "denied"
         if origin_header is not None and origin_header not in self._allowed_origins:
             return "denied"
         if self._auth_token is not None and not self._token_matches(authorization_header):
             return "unauthorized"
         return "ok"
+
+    def _report_rejected_host(self, hostname):
+        """Say once per value why a client got 403: a typo in the list was
+        otherwise invisible in FreeCAD (#189). Capped, so a scanner cycling
+        Host values cannot flood the Report view."""
+        with self._report_lock:
+            if (hostname in self._reported_hosts
+                    or len(self._reported_hosts) >= _MAX_REPORTED_HOSTS):
+                return
+            self._reported_hosts.add(hostname)
+        self._report(
+            "MCP server refused a request (403) for Host %r: not in the "
+            "allowed hosts (%s). If an agent dials this address, add it to "
+            "Allowed Host headers (or MCP_ALLOWED_HOSTS)."
+            % (hostname, ", ".join(sorted(self._allowed_hosts))))
 
     def _token_matches(self, authorization_header) -> bool:
         """Constant-time compare of the presented bearer token.
