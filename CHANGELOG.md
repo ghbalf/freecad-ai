@@ -49,6 +49,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   off for the import and the user's setting restored. The active document
   stays the same, and the result lists what arrived and its size
   (`2 solids, 1125.66 mm³ (42 x 12 x 10 mm)`, `4 lines, 1 circle (60 x 30 mm)`).
+- **Atlara provider preset.** An OpenAI-compatible API at
+  `https://api.atlara.ai/v1` serving open-weight models plus Claude, GPT and
+  Gemini on prepaid credits, listed after Synap in the Settings dialog. The
+  default model is `DeepSeek-V4.1-Flash`. Keys come from
+  https://cloud.atlara.ai; model ids and capabilities are public at
+  https://api.atlara.ai/v1/model-catalogue. Proposed by someone who works on
+  Atlara, who disclosed the affiliation; no revenue share, referral or
+  tracking is involved.
 - **Angles in degrees or radians, in every tool** (`freecad_ai/tools/angles.py`).
   A plain number is in degrees. The tools that take angles
   (`create_sketch`, `edit_sketch`, `revolve_sketch`, `transform_object`,
