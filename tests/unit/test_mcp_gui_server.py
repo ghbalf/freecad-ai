@@ -243,6 +243,25 @@ def test_start_without_allowed_hosts_keeps_the_loopback_default():
         controller.stop()
 
 
+def test_rejected_host_reaches_the_report_view(monkeypatch):
+    # A 403 was silent in FreeCAD, so a typo in the list was invisible (#189).
+    import sys, types
+    printed = []
+    fake = types.SimpleNamespace(Console=types.SimpleNamespace(
+        PrintWarning=printed.append))
+    monkeypatch.setitem(sys.modules, "FreeCAD", fake)
+    controller = _controller()
+    port = _free_port()
+    try:
+        controller.start("127.0.0.1", port)
+        controller._transport._request_allowed("evil.example:%d" % port, None)
+    finally:
+        controller.stop()
+    assert len(printed) == 1
+    assert printed[0].startswith("FreeCAD AI: ") and printed[0].endswith("\n")
+    assert "'evil.example'" in printed[0]
+
+
 # --- lifecycle -------------------------------------------------------------
 
 def test_start_reports_running_and_returns_the_url():

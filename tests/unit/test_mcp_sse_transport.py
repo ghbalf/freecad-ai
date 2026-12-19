@@ -644,3 +644,47 @@ def test_sse_server_transport_is_an_alias_of_http_server_transport():
     from freecad_ai.mcp.transport import HTTPServerTransport, SSEServerTransport
 
     assert SSEServerTransport is HTTPServerTransport
+
+
+# ---------------------------------------------------------------------------
+# An explicit allowlist adds to the defaults (#189): binding to a LAN IP and
+# listing a hostname must not lock out the bind IP itself or loopback.
+# ---------------------------------------------------------------------------
+
+def test_explicit_allowlist_keeps_the_bind_address_and_loopback():
+    transport = SSEServerTransport(
+        host="192.168.68.52", allowed_hosts=["freecad-pc.local"])
+    for host in ("192.168.68.52:3000", "freecad-pc.local:3000",
+                 "localhost:3000", "127.0.0.1:3000", "[::1]:3000"):
+        assert transport._request_allowed(host, None) is True, host
+    assert transport._request_allowed("attacker.example", None) is False
+
+
+def test_explicit_allowlist_on_wildcard_bind_keeps_loopback_only():
+    transport = SSEServerTransport(
+        host="0.0.0.0", allowed_hosts=["fileserver.local"])
+    assert transport._request_allowed("localhost:3000", None) is True
+    assert transport._request_allowed("0.0.0.0:3000", None) is False
+
+
+def test_rejected_host_is_reported_once_per_value():
+    reports = []
+    transport = SSEServerTransport(
+        host="192.168.68.52", allowed_hosts=["192.168.68.75.192.168.68.52"],
+        report=reports.append)
+    for _ in range(3):
+        transport._request_allowed("evil.example:3000", None)
+    transport._request_allowed("other.example", None)
+    transport._request_allowed("192.168.68.52:3000", None)   # allowed: silent
+    assert len(reports) == 2
+    assert "'evil.example'" in reports[0]
+    assert "192.168.68.75.192.168.68.52" in reports[0]   # the list it compared
+    assert "Allowed Host headers" in reports[0]
+
+
+def test_rejected_host_reports_are_capped():
+    reports = []
+    transport = SSEServerTransport(report=reports.append)
+    for i in range(100):
+        transport._request_allowed("h%d.example" % i, None)
+    assert len(reports) <= 20
