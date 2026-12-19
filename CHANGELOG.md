@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`list_properties` tool, and `modify_property` reaches `ViewObject` and
+  treats same-value writes as no-ops.** The View object holds the display
+  properties of an object (`Fontsize`, `LineWidth`, `ShapeColor`, ...) that
+  are not on the object itself: `modify_property` now resolves a bare name to
+  the ViewObject when the object has no such property (and accepts an explicit
+  `ViewObject.<Name>`), skipping the recompute the change does not need. A
+  write of the value already there succeeds without touching the document.
+  `list_properties` returns the object's own and ViewObject properties with
+  types and current values, read-only — including TechDraw dimensions.
+
 ## [0.36.1-alpha] - 2026-12-19
 
 A patch release for the built-in MCP server and for running FreeCAD 1.0.x
