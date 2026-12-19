@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **FreeCAD 1.0.x keeps its settings when you also run 1.1 or later (#191).**
+  FreeCAD 1.0.x keeps the workbench's settings in `~/.config/FreeCAD/FreeCADAI/`,
+  the folder that FreeCAD AI before v0.13 used. Every start of FreeCAD 1.1 or
+  later took that folder for an old leftover: the first one moved it into its
+  own settings folder, later ones renamed it to
+  `FreeCADAI.duplicate-cleanup-<number>`, so 1.0.x started with empty
+  settings each time and the renamed folders piled up. A folder that a FreeCAD
+  version is using is now left alone; a first start of 1.1 or later copies its
+  settings instead of moving them. Nothing was deleted before: earlier
+  settings are in the `.duplicate-cleanup` folders next to it.
+
 ## [0.36.0-alpha] - 2026-12-19
 
 ### Added
