@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.36.0-alpha] - 2026-12-19
+
 ### Added
 
 - **`create_hole`: holes with countersink or counterbore (#184).** Drills a
@@ -2100,6 +2102,50 @@ Initial alpha release.
 - **Dual licensing** — LGPL-2.1 (code) + CC0-1.0 (icons)
 - **Zero external dependencies** — uses only Python stdlib
 
+[0.36.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.0-alpha
+[0.35.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.35.0-alpha
+[0.34.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.34.0-alpha
+[0.33.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.33.0-alpha
+[0.32.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.32.0-alpha
+[0.31.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.31.0-alpha
+[0.30.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.30.0-alpha
+[0.29.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.29.0-alpha
+[0.28.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.28.0-alpha
+[0.27.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.27.0-alpha
+[0.26.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.26.0-alpha
+[0.25.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.25.0-alpha
+[0.24.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.24.0-alpha
+[0.23.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.23.1-alpha
+[0.23.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.23.0-alpha
+[0.22.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.22.0-alpha
+[0.21.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.2-alpha
+[0.21.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.1-alpha
+[0.21.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.0-alpha
+[0.20.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.20.0-alpha
+[0.19.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.19.0-alpha
+[0.18.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.18.0-alpha
+[0.17.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.17.0-alpha
+[0.16.5-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.5-alpha
+[0.16.4-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.4-alpha
+[0.16.3-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.3-alpha
+[0.16.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.2-alpha
+[0.16.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.1-alpha
+[0.16.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.0-alpha
+[0.15.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.2-alpha
+[0.15.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.1-alpha
+[0.15.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.0-alpha
+[0.14.3-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.3-alpha
+[0.14.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.2-alpha
+[0.14.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.1-alpha
+[0.14.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.0-alpha
+[0.13.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.13.1-alpha
+[0.13.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.13.0-alpha
+[0.12.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.12.1-alpha
+[0.12.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.12.0-alpha
+[0.11.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.11.1-alpha
+[0.11.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.11.0-alpha
+[0.10.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.10.0-alpha
+[0.9.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.9.0-alpha
 [0.8.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.8.0-alpha
 [0.7.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.7.0-alpha
 [0.6.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.6.0-alpha
