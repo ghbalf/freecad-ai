@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.36.1-alpha] - 2026-12-19
+
+A patch release for the built-in MCP server and for running FreeCAD 1.0.x
+next to 1.1 or later.
+
+**Behaviour change:** a filled-in **Allowed Host headers** list now adds to the
+loopback names and the Server host instead of replacing them. A setup that
+works today keeps working; it can only accept more of this machine's own names.
+
 ### Fixed
 
 - **Allowed Host headers add to the defaults instead of replacing them (#189).**
@@ -2136,6 +2145,7 @@ Initial alpha release.
 - **Dual licensing** — LGPL-2.1 (code) + CC0-1.0 (icons)
 - **Zero external dependencies** — uses only Python stdlib
 
+[0.36.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.1-alpha
 [0.36.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.0-alpha
 [0.35.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.35.0-alpha
 [0.34.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.34.0-alpha
