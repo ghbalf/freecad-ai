@@ -56,6 +56,13 @@ def test_the_viewport_combos_live_in_behavior(page):
     assert _group_of(page.viewport_resolution_combo) == "Behavior"
 
 
+def test_max_tokens_note_mentions_reasoning_tokens(page):
+    assert hasattr(page, "max_tokens_note")
+    assert "reasoning tokens" in page.max_tokens_note.text()
+    assert "total max-token limit" in page.max_tokens_note.text()
+    assert "Thinking-mode reasoning tokens" in page.max_tokens_spin.toolTip()
+
+
 def test_the_tool_calling_label(page):
     assert page.enable_tools_check.text() == \
         "Use tool calling (uncheck to fall back to code generation)"

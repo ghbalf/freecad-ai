@@ -7,6 +7,7 @@ user extension tools, and optionally MCP tools from connected servers.
 import os
 
 from .registry import ToolRegistry
+from .api_docs_tools import SEARCH_FREECAD_API
 from .fem_tools import RUN_FEM_ANALYSIS
 from .freecad_tools import ALL_TOOLS
 from .import_tools import IMPORT_TOOLS
@@ -23,6 +24,7 @@ def create_default_registry(include_mcp: bool = True, extra_tools: list | None =
     for tool in ALL_TOOLS:
         registry.register(tool)
     registry.register(RUN_FEM_ANALYSIS)
+    registry.register(SEARCH_FREECAD_API)
     for tool in PARAMETER_TOOLS:
         registry.register(tool)
     for tool in IMPORT_TOOLS:

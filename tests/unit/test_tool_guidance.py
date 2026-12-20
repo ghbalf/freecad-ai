@@ -8,9 +8,10 @@ from freecad_ai.core import system_prompt, tool_guidance
 def test_act_mode_tools_unchanged():
     # Prompt caching (#47) needs the chat prompt byte-identical across
     # unrelated changes. Re-record only on a deliberate rule change (each one
-    # costs every user one cache miss) — last: create_hole in the hole rule (#184).
+    # costs every user one cache miss) — last: viewport verification and the
+    # search_freecad_api rule.
     h = hashlib.sha256(system_prompt.ACT_MODE_TOOLS.encode()).hexdigest()
-    assert h == "c3532c2fe3011012c3515501ae512be34447823cc88ba0c45e055f9a9550de64"
+    assert h == "866636797e6543e0022c02bdc9d7cb4cf586daceb22ddab993f2ca09b3772cb9"
 
 
 def test_act_mode_tools_ends_with_the_shared_guidance():
@@ -106,5 +107,6 @@ def test_kept_rules_are_present():
 
 
 def test_default_act_prompt_is_short():
-    # 6777 characters before #159.
-    assert len(system_prompt.get_default_system_prompt()) < 4900
+    # 6777 characters before #159; + viewport verification and the
+    # search_freecad_api rule.
+    assert len(system_prompt.get_default_system_prompt()) < 5200
