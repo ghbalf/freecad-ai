@@ -342,6 +342,11 @@ class LLMClient:
         # response_truncated above: the client records, the UI reads.
         self.last_usage = None
 
+        # Per-call socket timeout override, used by short bounded probes
+        # (vision detection) so a slow vendor cannot block the caller for
+        # the normal 120–300 s request timeout. None = the default.
+        self._request_timeout_override = None
+
         # SSL context for HTTPS requests.
         # Snap-packaged FreeCAD may lack the _ssl C extension, in which
         # case we fall back to no certificate verification.  The connection
@@ -510,13 +515,20 @@ class LLMClient:
                 }
         return {"vision": self.vision_probe()}
 
-    def vision_probe(self) -> bool:
+    def vision_probe(self, *, raise_on_error: bool = False,
+                     timeout: float | None = None) -> bool:
         """Test if the model supports vision.
 
         For Ollama, prefer the structured /api/show capability check —
         the behavioral OCR probe below is too fragile for vision models
         that handle real images fine but struggle to read tiny text in a
         64×32 PNG. For other providers, fall back to the behavioral probe.
+
+        ``raise_on_error`` distinguishes "the model said it cannot see"
+        from "the probe itself failed" (network, auth, timeout): callers
+        that cache the answer for future turns pass True and keep the
+        capability unknown on an error instead of recording a false
+        negative. ``timeout`` bounds the probe request.
         """
         if self.provider_name == "ollama":
             caps = self._ollama_capabilities()
@@ -524,6 +536,9 @@ class LLMClient:
                 return "vision" in caps
             # capability call failed (older Ollama, transient network) →
             # fall through to the behavioral probe rather than give up
+        previous_timeout = self._request_timeout_override
+        if timeout is not None:
+            self._request_timeout_override = timeout
         try:
             number, png_bytes = _generate_probe_image()
             b64 = base64.b64encode(png_bytes).decode("ascii")
@@ -566,7 +581,11 @@ class LLMClient:
             response = self.send(messages, system="Respond briefly.")
             return _check_probe_response(response, number)
         except Exception:
+            if raise_on_error:
+                raise
             return False
+        finally:
+            self._request_timeout_override = previous_timeout
 
     # ── OpenAI-compatible ───────────────────────────────────────
 
@@ -1216,7 +1235,8 @@ class LLMClient:
         self._begin_request()
         self._check_ssl(url)
         payload = json.dumps(body).encode("utf-8")
-        timeout = 300 if self.provider_name == "ollama" else 120
+        timeout = (self._request_timeout_override
+                   or (300 if self.provider_name == "ollama" else 120))
         ctx = self._ssl_ctx if url.startswith("https") else None
 
         for attempt in range(self.max_retries + 1):
@@ -1245,7 +1265,8 @@ class LLMClient:
         self._begin_request()
         self._check_ssl(url)
         payload = json.dumps(body).encode("utf-8")
-        timeout = 300 if self.provider_name == "ollama" else 120
+        timeout = (self._request_timeout_override
+                   or (300 if self.provider_name == "ollama" else 120))
         ctx = self._ssl_ctx if url.startswith("https") else None
 
         resp = None

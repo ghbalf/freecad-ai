@@ -686,10 +686,9 @@ class _CompactionWorker(QThread):
 # ── Image-aware input widgets ──────────────────────────────
 
 class _ImageAwareTextEdit(QTextEdit):
-    """Text input that accepts pasted/dropped images."""
+    """Text input that accepts pasted/dropped images and files."""
 
     image_added = Signal(str, str)  # (media_type, base64_data)
-    document_added = Signal(str, str)  # (filename, text_content)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -700,22 +699,24 @@ class _ImageAwareTextEdit(QTextEdit):
         self._images_enabled = enabled
         self.setAcceptDrops(enabled)
 
+    def _chat_dock(self):
+        """The enclosing chat dock, which owns file routing."""
+        parent = self.parent()
+        while parent is not None and not isinstance(parent, ChatDockWidget):
+            parent = parent.parent()
+        return parent if isinstance(parent, ChatDockWidget) else None
+
     def insertFromMimeData(self, source):
-        """Handle paste — extract image or text file if present."""
+        """Handle paste — extract image or route file URLs to the dock."""
         if source.hasImage() and self._images_enabled:
             self._process_image_from_mime(source)
         elif source.hasUrls():
-            for url in source.urls():
-                path = url.toLocalFile()
-                if not path:
-                    continue
-                if self._is_image_file(path) and self._images_enabled:
-                    self._process_image_file(path)
-                    return
-                # Try any non-image file as text
-                if self._process_text_file(path):
-                    return
-            super().insertFromMimeData(source)
+            dock = self._chat_dock()
+            if dock is not None:
+                # Every pasted file attaches, not just the first one.
+                dock._attach_media([u.toLocalFile() for u in source.urls()])
+            else:
+                super().insertFromMimeData(source)
         else:
             super().insertFromMimeData(source)
 
@@ -729,25 +730,16 @@ class _ImageAwareTextEdit(QTextEdit):
         mime = event.mimeData()
         if mime.hasImage() and self._images_enabled:
             self._process_image_from_mime(mime)
-        elif mime.hasUrls():
-            for url in mime.urls():
-                path = url.toLocalFile()
-                if not path:
-                    continue
-                if self._is_image_file(path) and self._images_enabled:
-                    self._process_image_file(path)
-                    return
-                # Try any non-image file as text (detect by reading)
-                if self._process_text_file(path):
-                    return
-            # Not handled (binary file etc.) — forward to ChatDockWidget
-            parent = self.parent()
-            while parent and not isinstance(parent, ChatDockWidget):
-                parent = parent.parent()
-            if parent:
-                parent.dropEvent(event)
-        else:
-            super().dropEvent(event)
+            event.acceptProposedAction()
+            return
+        if mime.hasUrls():
+            dock = self._chat_dock()
+            if dock is not None:
+                # A drop can carry several files; route them all.
+                dock._attach_media([u.toLocalFile() for u in mime.urls()])
+                event.acceptProposedAction()
+                return
+        super().dropEvent(event)
 
     def _process_image_from_mime(self, source):
         """Extract QImage from mime data, resize, and emit."""
@@ -782,38 +774,6 @@ class _ImageAwareTextEdit(QTextEdit):
         resized = resize_image_bytes(raw, w, h)
         self.image_added.emit("image/png", image_to_base64_png(resized))
 
-    @staticmethod
-    def _is_image_file(path: str) -> bool:
-        ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
-        return ext in ("png", "jpg", "jpeg", "bmp", "gif", "webp")
-
-    @staticmethod
-    def _is_text_file(path: str) -> bool:
-        import os
-        ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
-        name = os.path.basename(path).lower()
-        return ext in ChatDockWidget._TEXT_EXTENSIONS or name in ("makefile", "dockerfile")
-
-    def _process_text_file(self, path: str) -> bool:
-        """Try to read a file as text and emit document_added signal.
-
-        Rejects known binary formats (by magic bytes) and files
-        containing null bytes. Returns True if successfully read.
-        """
-        import os
-        try:
-            size = os.path.getsize(path)
-            if size > 512_000:
-                return False
-            with open(path, "rb") as f:
-                raw = f.read()
-            if _is_binary_content(raw):
-                return False
-            text = raw.decode("utf-8", errors="replace")
-            self.document_added.emit(os.path.basename(path), text)
-            return True
-        except OSError:
-            return False
 
 
 class _AttachmentStrip(QtWidgets.QWidget):
@@ -1037,7 +997,6 @@ class ChatDockWidget(QDockWidget):
         self._pending_viewport_image = None  # Viewport image queued by after_changes mode
         self._mcp_connected = False
         self._vision_fallback_tool = None   # runtime-only, found after MCP connect
-        self._vision_hint_shown = False      # one-time hint for untested state
         self._optimization_active = False
         self._validate_pending = False
         self._active_skill_name = ""
@@ -1300,7 +1259,6 @@ class ChatDockWidget(QDockWidget):
         )
         self.input_edit.installEventFilter(self)
         self.input_edit.image_added.connect(self._on_image_added)
-        self.input_edit.document_added.connect(self._on_document_added)
         input_layout.addWidget(self.input_edit, 1)
 
         # Button column: attach + send
@@ -1639,17 +1597,8 @@ class ChatDockWidget(QDockWidget):
         if hook_result.get("modify"):
             text = hook_result["modify"]
 
-        # Show one-time hint if vision not tested and user is sending images
         pending_images = self._attachment_strip.get_images()
         cfg = get_config()
-        if (pending_images and cfg.provider.vision_detected is None
-                and not self._vision_hint_shown):
-            self._vision_hint_shown = True
-            self._append_html(
-                '<div style="color: #888; font-size: 9pt; margin: 4px 12px;">'
-                'Tip: click Test Connection in Settings to enable vision auto-detection.'
-                '</div>'
-            )
 
         # Collect attached images
         images = pending_images or None
@@ -1672,6 +1621,13 @@ class ChatDockWidget(QDockWidget):
         if getattr(self, "_pending_viewport_image", None):
             images = (images or []) + [self._pending_viewport_image]
             self._pending_viewport_image = None
+
+        # A model that supports vision but was never tested used to have its
+        # images silently stripped at send time (the capability reads as
+        # "no vision" until probed). Probe once, now that images are certain
+        # to go out, and persist the answer so later turns skip the call.
+        if images:
+            self._ensure_vision_capability(cfg)
 
         # Add to conversation and display
         self.conversation.add_user_message(text, images=images, documents=documents,
@@ -1750,10 +1706,6 @@ class ChatDockWidget(QDockWidget):
         """Handle image added via paste or drop."""
         self._attachment_strip.add_image(media_type, base64_data)
 
-    def _on_document_added(self, filename: str, text: str):
-        """Handle text file added via paste or drop."""
-        self._attachment_strip.add_document(filename, text)
-
     def _add_selection_reference(self):
         """Capture the current selection as reference chips + @tokens."""
         refs = references_from_selection()
@@ -1797,40 +1749,57 @@ class ChatDockWidget(QDockWidget):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        """Handle files dropped anywhere on the chat panel."""
-        import os
+        """Handle files dropped anywhere on the chat panel.
+
+        A drop can carry several files at once; ``_attach_media`` routes
+        every one of them instead of stopping at the first.
+        """
         mime = event.mimeData()
         if mime.hasImage() and self.input_edit._images_enabled:
             self.input_edit._process_image_from_mime(mime)
             event.acceptProposedAction()
             return
         if mime.hasUrls():
-            for url in mime.urls():
-                path = url.toLocalFile()
-                if not path:
-                    continue
-                filename = os.path.basename(path)
-                ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
-                # Image files
-                if ext in ("png", "jpg", "jpeg", "bmp", "gif", "webp"):
-                    if self.input_edit._images_enabled:
-                        self.input_edit._process_image_file(path)
-                    else:
-                        self._append_html(render_message("system",
-                            "Cannot attach images — no vision support detected. Check Settings or use a vision-capable model."))
-                    event.acceptProposedAction()
-                    return
-                # Try reading as text
-                text = self._read_text_file(path)
-                if text is not None:
-                    self._attachment_strip.add_document(filename, text)
-                    event.acceptProposedAction()
-                    return
-                # Binary file — try hook
-                self._process_file_with_hook(path, filename, ext)
-                event.acceptProposedAction()
-                return
+            self._attach_media([u.toLocalFile() for u in mime.urls()])
+            event.acceptProposedAction()
+            return
         super().dropEvent(event)
+
+    # Image extensions accepted as vision attachments (drop, paste, picker).
+    _IMAGE_EXTENSIONS = ("png", "jpg", "jpeg", "bmp", "gif", "webp")
+
+    def _attach_media(self, paths):
+        """Attach every path: image block, text document, or hook-converted file.
+
+        Shared by drop, paste and the file picker, so all three accept
+        several files in one go. Image files are only attached when vision
+        is enabled; otherwise the user is told once, and the other paths
+        still attach.
+        """
+        import os
+        images_enabled = self.input_edit._images_enabled
+        images_blocked = False
+        for path in paths:
+            if not path:
+                continue
+            filename = os.path.basename(path)
+            ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+            if ext in self._IMAGE_EXTENSIONS:
+                if images_enabled:
+                    self.input_edit._process_image_file(path)
+                else:
+                    images_blocked = True
+                continue
+            # Try reading as text, then fall back to the file_attach hook.
+            text = self._read_text_file(path)
+            if text is not None:
+                self._attachment_strip.add_document(filename, text)
+                continue
+            self._process_file_with_hook(path, filename, ext)
+        if images_blocked:
+            self._append_html(render_message("system",
+                "Cannot attach images — no vision support detected. "
+                "Check Settings or use a vision-capable model."))
 
     # File extensions that can be read as text without external tools.
     _TEXT_EXTENSIONS = {
@@ -1842,7 +1811,7 @@ class ChatDockWidget(QDockWidget):
     }
 
     def _attach_file(self):
-        """Open file picker to attach an image or document.
+        """Open file picker to attach one or more images or documents.
 
         Routing logic:
         - Image files → sent as base64 vision blocks (handled by LLM vision)
@@ -1855,7 +1824,7 @@ class ChatDockWidget(QDockWidget):
             parent = Gui.getMainWindow()
         except ImportError:
             parent = self
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+        paths, _ = QtWidgets.QFileDialog.getOpenFileNames(
             parent,
             translate("ChatDockWidget", "Attach File"),
             "",
@@ -1870,30 +1839,9 @@ class ChatDockWidget(QDockWidget):
                       "Text files (*.txt *.md *.csv *.json *.xml *.yaml *.py *.js *.ts);;"
                       "All files (*)"),
         )
-        if not path:
+        if not paths:
             return
-        import os
-        ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
-        filename = os.path.basename(path)
-
-        # Route 1: Image files → vision block (requires vision support)
-        if ext in ("png", "jpg", "jpeg", "bmp", "gif", "webp"):
-            if not self.input_edit._images_enabled:
-                self._append_html(render_message("system",
-                    "Cannot attach images — no vision support detected. "
-                    "Check Settings or use a vision-capable model."))
-                return
-            self.input_edit._process_image_file(path)
-            return
-
-        # Route 2: Try to read as text — known extensions first, then probe
-        text = self._read_text_file(path)
-        if text is not None:
-            self._attachment_strip.add_document(filename, text)
-            return
-
-        # Route 3: Binary/unknown files → fire file_attach hook
-        self._process_file_with_hook(path, filename, ext)
+        self._attach_media(paths)
 
     def _read_text_file(self, path: str, max_size: int = 512_000) -> str | None:
         """Read a file as text, return content or None if binary/error.
@@ -2005,6 +1953,36 @@ class ChatDockWidget(QDockWidget):
             from ..mcp.manager import find_vision_fallback
             self._tool_registry = create_default_registry()
             self._vision_fallback_tool = find_vision_fallback(self._tool_registry)
+
+    def _ensure_vision_capability(self, cfg):
+        """Probe the active profile's vision support once, when still unknown.
+
+        Attaching an image used to require a manual Test Connection: until
+        the probe ran, ``vision_detected`` was None and the send path
+        stripped the image to a text placeholder — even for a model that
+        does see images. Now that a turn definitely carries images, ask the
+        model once and persist the answer, so the turn and every later one
+        route correctly. A probe that fails (network, auth, timeout) leaves
+        the capability unknown instead of recording a false negative; the
+        turn then keeps the old strip-to-placeholder behaviour.
+        """
+        profile = cfg.provider
+        if profile.vision_override is not None or profile.vision_detected is not None:
+            return
+        try:
+            from ..llm.client import create_client
+            client = create_client(cfg)
+            detected = client.vision_probe(raise_on_error=True, timeout=15)
+        except Exception as e:
+            logger.warning(
+                "FreeCAD AI: vision probe on first image send failed — %s", e)
+            return
+        profile.vision_detected = detected
+        save_current_config()
+        self._refresh_image_controls()
+        logger.info("FreeCAD AI: vision %s for profile %s (auto-probed)",
+                    "supported" if detected else "not supported",
+                    cfg.active_profile)
 
     def _refresh_image_controls(self):
         """Enable/disable image controls based on vision capability."""
