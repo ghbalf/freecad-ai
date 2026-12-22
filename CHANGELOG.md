@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Atlara provider preset.** An OpenAI-compatible API at
+  `https://api.atlara.ai/v1` serving open-weight models plus Claude, GPT and
+  Gemini on prepaid credits, listed after Synap in the Settings dialog. The
+  default model is `DeepSeek-V4.1-Flash`. Keys come from
+  https://cloud.atlara.ai; model ids and capabilities are public at
+  https://api.atlara.ai/v1/model-catalogue. By default a request may be served
+  by another Atlara user's computer, unless "Other people's machines" is
+  switched off in the Atlara dashboard. Proposed by someone who works on
+  Atlara, who disclosed the affiliation; no revenue share, referral or
+  tracking is involved.
+
 ## [0.36.1-alpha] - 2026-12-19
 
 A patch release for the built-in MCP server and for running FreeCAD 1.0.x

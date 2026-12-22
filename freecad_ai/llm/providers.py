@@ -198,6 +198,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "atlara": {
+        "base_url": "https://api.atlara.ai/v1",
+        "default_model": "DeepSeek-V4.1-Flash",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
