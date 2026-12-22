@@ -177,6 +177,16 @@ def _current_claude_format(model: str) -> bool:
     return int(minor) > 6
 
 
+def omits_parameter(value) -> bool:
+    """Whether a Model Parameters value means "do not send this" (#199).
+
+    ``none`` or an empty value. Used for temperature, which the client
+    otherwise always sends: some models (Mistral's reasoning models) refuse
+    every value but one, and a profile must be able to leave it out.
+    """
+    return isinstance(value, str) and value.strip().lower() in ("", "none")
+
+
 def _thinking_kind(value: str) -> str:
     """How the request builders render a thinking value (#108).
 
@@ -616,6 +626,8 @@ class LLMClient:
         for key, value in self.model_params.items():
             if key not in _RESERVED:
                 body[key] = value
+        if omits_parameter(body["temperature"]):
+            del body["temperature"]
 
         if tools:
             body["tools"] = tools
@@ -891,7 +903,8 @@ class LLMClient:
             body["thinking"] = {"type": "adaptive"}
             body["output_config"] = {"effort": effort}
             # A row the user set on this profile is still theirs to send.
-            if "temperature" in self.model_params:
+            if ("temperature" in self.model_params
+                    and not omits_parameter(self.model_params["temperature"])):
                 body["temperature"] = self.model_params["temperature"]
         elif kind in ("preset", "budget"):
             # `type: enabled` requires temperature=1 and a budget.
@@ -903,12 +916,13 @@ class LLMClient:
             # off / default. Current models 400 on a global temperature
             # and think by default regardless; no key at all, since Opus
             # 5.5 rejects `disabled` (#107).
-            if "temperature" in self.model_params:
+            if ("temperature" in self.model_params
+                    and not omits_parameter(self.model_params["temperature"])):
                 body["temperature"] = self.model_params["temperature"]
         else:
-            body["temperature"] = self.model_params.get(
-                "temperature", self.temperature
-            )
+            temperature = self.model_params.get("temperature", self.temperature)
+            if not omits_parameter(temperature):
+                body["temperature"] = temperature
         if system:
             body["system"] = system
         if tools:

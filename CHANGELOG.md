@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Atlara, who disclosed the affiliation; no revenue share, referral or
   tracking is involved.
 
+### Fixed
+
+- **A profile can leave `temperature` out of its requests (#199).** Set a
+  `temperature` row in the profile's Model Parameters to `none` (or leave its
+  value empty). Mistral's reasoning models, such as `mistral-5-0-nano`, reject
+  every temperature but 1.0 with an HTTP 400, and the plugin always sent one.
+
 ## [0.36.1-alpha] - 2026-12-19
 
 A patch release for the built-in MCP server and for running FreeCAD 1.0.x

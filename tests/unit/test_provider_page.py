@@ -268,3 +268,16 @@ def test_the_dialog_page_saves_the_fallback_list(page):
     target = _cfg()
     page.apply_to(target)
     assert target.fallback_profiles == ["local"]
+
+
+@pytest.mark.parametrize("text", ["none", ""])
+def test_an_omitted_temperature_is_kept_but_never_becomes_the_global_one(page, text):
+    """#199: `none` (or an empty value) is saved on the profile so the client
+    leaves temperature out; the global fallback must stay a number."""
+    page.load(_cfg())
+    page.model_params_table.item(0, 1).setText(text)
+    target = _cfg()
+    target.temperature = 0.4
+    page.apply_to(target)
+    assert target.profiles["cloud"].params == {"temperature": text}
+    assert target.temperature == 0.4
