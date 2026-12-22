@@ -173,6 +173,16 @@ def _has_user_content(path: str) -> bool:
     return bool(entries)
 
 
+def _is_active_dir(path: str) -> bool:
+    """True if *path* carries the marker, i.e. some FreeCAD version uses it.
+
+    FreeCAD 1.0.x has no version-scoped config dir, so its active dir is the
+    pre-v0.13 legacy path ``~/.config/FreeCAD/FreeCADAI/``. A 1.1+ start must
+    neither sweep it nor move it away, or 1.0.x loses its settings (#191).
+    """
+    return os.path.isfile(os.path.join(path, _ACTIVE_MARKER_FILE))
+
+
 def _rename_with_collision_suffix(src: str, base_suffix: str) -> str:
     """Rename *src* to ``src + base_suffix``, appending a Unix timestamp if
     that name is already taken. Returns the resolved backup path."""
@@ -197,6 +207,8 @@ def _sweep_stale_candidates(candidates: list[str], target: str) -> list[str]:
             continue
         if os.path.realpath(c) == target_real:
             continue
+        if _is_active_dir(c):
+            continue  # another FreeCAD version's live dir (#191)
         try:
             renamed.append(_rename_with_collision_suffix(c, _DUPLICATE_CLEANUP_SUFFIX))
         except OSError as e:
@@ -218,7 +230,8 @@ def _migrate_to_target(candidates: list[str], target: str) -> None:
          code dir, not data — but possible on weird setups), rename it
          out of the way to ``<target>.pre-v0.13-snapshot[-ts]/``.
       2. Find the first candidate that has user content. ``shutil.move`` it
-         to *target*. If none exist, create an empty *target*.
+         to *target*, or copy it if it carries the marker (another FreeCAD
+         version's active dir, #191). If none exist, create an empty *target*.
       3. Sweep any remaining candidates that still have content (renamed
          to ``.duplicate-cleanup[-ts]/``).
       4. Drop the marker file.
@@ -240,6 +253,10 @@ def _migrate_to_target(candidates: list[str], target: str) -> None:
     # no-op rename onto itself; just ensure the dir + marker.
     if source and os.path.realpath(source) == target_real_pre:
         os.makedirs(target, exist_ok=True)
+        remaining = [c for c in candidates if c != source]
+    elif source and _is_active_dir(source):
+        # Another FreeCAD version still uses it: copy, don't take it away.
+        shutil.copytree(source, target)
         remaining = [c for c in candidates if c != source]
     elif source:
         shutil.move(source, target)

@@ -18,6 +18,22 @@ from .base import SettingsPage
 logger = logging.getLogger(__name__)
 
 
+def bad_host_entries(entries):
+    """Entries of the allowed-hosts list that can never match a Host header:
+    ``*`` (dropped on save) and digits-and-dots that are no IPv4 address,
+    typically a dot typed for a comma (#189)."""
+    bad = []
+    for entry in entries:
+        if entry == "*":
+            bad.append(entry)
+        elif entry and all(c.isdigit() or c == "." for c in entry):
+            parts = entry.split(".")
+            if len(parts) != 4 or not all(
+                    p.isdigit() and int(p) <= 255 for p in parts):
+                bad.append(entry)
+    return bad
+
+
 def _is_windows() -> bool:
     """No POSIX launch line there (#146); a seam the tests patch."""
     return os.name == "nt"
@@ -112,16 +128,28 @@ class McpPage(SettingsPage):
             translate("SettingsDialog", "Server port:"),
             self.mcp_server_port_edit)
 
-        # Host headers the server answers to. Empty means the transport's own
-        # loopback default, which is also what keeps a wildcard bind refused
-        # rather than silently 403-ing every client (#60). Naming hosts here
-        # is the opt-in that makes a non-loopback bind reachable.
+        # Host headers the server answers to, on top of loopback and a
+        # concrete Server host (#189). Empty also keeps a wildcard bind
+        # refused rather than silently 403-ing every client (#60). Naming
+        # hosts here is the opt-in that makes a wildcard bind reachable.
         self.mcp_server_allowed_hosts_edit = QLineEdit()
         self.mcp_server_allowed_hosts_edit.setPlaceholderText(
-            "127.0.0.1, localhost, ::1")
+            "e.g. 192.168.1.50, freecad-pc.local")
+        self.mcp_server_allowed_hosts_edit.setToolTip(translate(
+            "SettingsDialog",
+            "Comma-separated addresses and names of THIS machine, as agents "
+            "on other machines dial it; not the agents' own addresses. "
+            "Loopback names and the Server host are always accepted."))
         server_form.addRow(
             translate("SettingsDialog", "Allowed Host headers:"),
             self.mcp_server_allowed_hosts_edit)
+        self.mcp_server_allowed_hosts_warning = QLabel()
+        self.mcp_server_allowed_hosts_warning.setStyleSheet("color: red;")
+        self.mcp_server_allowed_hosts_warning.setWordWrap(True)
+        self.mcp_server_allowed_hosts_warning.setVisible(False)
+        server_form.addRow("", self.mcp_server_allowed_hosts_warning)
+        self.mcp_server_allowed_hosts_edit.textChanged.connect(
+            lambda _=None: self._check_allowed_hosts())
 
         # Optional bearer token (#59). Empty (the default) leaves the server
         # unauthenticated, exactly as before this field existed. "Generate"
@@ -166,9 +194,10 @@ class McpPage(SettingsPage):
             "can run FreeCAD tools, including arbitrary Python. Keep it on "
             "127.0.0.1 unless you understand the exposure, or set a bearer "
             "token above.\n\n"
-            "Leave Allowed Host headers empty for loopback-only access. "
-            "Listing hosts is what makes a non-loopback bind reachable, so "
-            "name only the addresses clients actually dial. \"*\" is not "
+            "Loopback names and the Server host itself are always accepted. "
+            "List here the other addresses and names of this machine that "
+            "agents on other machines dial (needed for 0.0.0.0 or a "
+            "hostname), not the agents' own addresses. \"*\" is not "
             "accepted — without a token, this list is the only thing "
             "limiting who can reach the server.\n\n"
             "Host, port, allowed hosts, and the bearer token only take "
@@ -183,6 +212,7 @@ class McpPage(SettingsPage):
         layout.addWidget(self._build_agent_group())
 
         for edit in (self.mcp_server_host_edit, self.mcp_server_port_edit,
+                     self.mcp_server_allowed_hosts_edit,
                      self.mcp_server_auth_token_edit):
             edit.textChanged.connect(lambda _=None: self._refresh_agent_box())
 
@@ -304,7 +334,10 @@ class McpPage(SettingsPage):
         launch are "" without a recipe, launch also outside the env form."""
         host, port = self._parse_server_address(
             self.mcp_server_host_edit.text(), self.mcp_server_port_edit.text())
-        texts = dict(generic_snippets(dialable_url(host, port), token))
+        allowed = self._parse_allowed_hosts(
+            self.mcp_server_allowed_hosts_edit.text())
+        texts = dict(generic_snippets(
+            dialable_url(host, port, allowed), token))
         texts["command"] = texts["launch"] = ""
         i = self.agent_combo.currentIndex()
         if 0 <= i < len(self._agent_valid):
@@ -467,6 +500,19 @@ class McpPage(SettingsPage):
             args = " ".join(entry.get("args", []))
             target = f"{entry.get('command', '')} {args}".strip()
         return f"{prefix}{entry.get('name', '?')} — {target}"
+
+    def _check_allowed_hosts(self):
+        """Show which entries can never match: a client dialling the address
+        meant gets 403 (#189)."""
+        entries = [h.strip() for h in
+                   self.mcp_server_allowed_hosts_edit.text().split(",")]
+        bad = bad_host_entries(entries)
+        label = self.mcp_server_allowed_hosts_warning
+        label.setText(translate(
+            "SettingsDialog",
+            "Never matches: {0}. Separate entries with commas; '*' is not "
+            "accepted.").format(", ".join(bad)) if bad else "")
+        label.setVisible(bool(bad))
 
     @staticmethod
     def _parse_allowed_hosts(hosts_text):

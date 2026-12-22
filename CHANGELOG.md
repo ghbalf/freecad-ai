@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.36.1-alpha] - 2026-12-19
+
+A patch release for the built-in MCP server and for running FreeCAD 1.0.x
+next to 1.1 or later.
+
+**Behaviour change:** a filled-in **Allowed Host headers** list now adds to the
+loopback names and the Server host instead of replacing them. A setup that
+works today keeps working; it can only accept more of this machine's own names.
+
+### Fixed
+
+- **Allowed Host headers add to the defaults instead of replacing them (#189).**
+  Filling in the list used to drop the loopback names and the **Server host**
+  itself from what the server accepts: bound to `192.168.1.50` with only a
+  hostname listed, an agent dialling `192.168.1.50` got `403`. Both are now
+  always accepted, and the list adds the other names agents dial. With
+  `0.0.0.0` the list still has to name every address agents use.
+- **A refused request now says why in the Report view (#189).** A `403` for an
+  unknown `Host` header was silent in FreeCAD. The first one per value now logs
+  the `Host` that arrived and the list it was compared with, so a typo such as
+  a dot instead of a comma between two addresses shows at once.
+- **Settings warn about allowed-host entries that can never match (#189).** A
+  red line under the field names entries like `192.168.1.75.192.168.1.50` or
+  `*`; its tooltip says to list this machine's addresses, not the agents'.
+- **The connect box shows an address other machines can dial (#190).** With
+  **Server host** `0.0.0.0`, AI Settings → MCP Servers → Connect an external
+  agent showed `http://127.0.0.1:PORT/mcp`, which works only on the FreeCAD
+  machine itself, while `0.0.0.0` exists for agents on other machines. The URL,
+  and every snippet built from it, now uses the first **Allowed Host headers**
+  entry that isn't a loopback name. With only loopback names or an empty list,
+  it still shows `127.0.0.1` (`[::1]` for `::`). A concrete Server host such
+  as a LAN IP is shown as before.
+- **FreeCAD 1.0.x keeps its settings when you also run 1.1 or later (#191).**
+  FreeCAD 1.0.x keeps the workbench's settings in `~/.config/FreeCAD/FreeCADAI/`,
+  the folder that FreeCAD AI before v0.13 used. Every start of FreeCAD 1.1 or
+  later took that folder for an old leftover: the first one moved it into its
+  own settings folder, later ones renamed it to
+  `FreeCADAI.duplicate-cleanup-<number>`, so 1.0.x started with empty
+  settings each time and the renamed folders piled up. A folder that a FreeCAD
+  version is using is now left alone; a first start of 1.1 or later copies its
+  settings instead of moving them. Nothing was deleted before: earlier
+  settings are in the `.duplicate-cleanup` folders next to it.
+
+## [0.36.0-alpha] - 2026-12-19
+
 ### Added
 
 - **`create_hole`: holes with countersink or counterbore (#184).** Drills a
@@ -109,6 +154,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The `execute_code` dry run sees the document as it is (#165, #166, by
+  @s-light).** The sandbox pre-check worked on the last *saved* file, so code
+  that used unsaved objects failed there although it was valid, and documents
+  linked from another file were missing. It now snapshots the open document
+  and the documents it links to, unsaved edits included. Tracebacks no longer
+  repeat the whole script, and multi-line strings in the code stay as written.
 - **An MCP client that hangs up no longer ends FreeCAD (#182).** When a
   client gave up on a long tool call (a timeout, a crash) the call still
   finished, and writing its reply to the closed connection terminated
@@ -2102,6 +2153,51 @@ Initial alpha release.
 - **Dual licensing** — LGPL-2.1 (code) + CC0-1.0 (icons)
 - **Zero external dependencies** — uses only Python stdlib
 
+[0.36.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.1-alpha
+[0.36.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.0-alpha
+[0.35.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.35.0-alpha
+[0.34.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.34.0-alpha
+[0.33.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.33.0-alpha
+[0.32.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.32.0-alpha
+[0.31.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.31.0-alpha
+[0.30.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.30.0-alpha
+[0.29.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.29.0-alpha
+[0.28.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.28.0-alpha
+[0.27.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.27.0-alpha
+[0.26.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.26.0-alpha
+[0.25.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.25.0-alpha
+[0.24.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.24.0-alpha
+[0.23.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.23.1-alpha
+[0.23.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.23.0-alpha
+[0.22.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.22.0-alpha
+[0.21.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.2-alpha
+[0.21.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.1-alpha
+[0.21.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.21.0-alpha
+[0.20.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.20.0-alpha
+[0.19.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.19.0-alpha
+[0.18.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.18.0-alpha
+[0.17.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.17.0-alpha
+[0.16.5-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.5-alpha
+[0.16.4-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.4-alpha
+[0.16.3-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.3-alpha
+[0.16.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.2-alpha
+[0.16.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.1-alpha
+[0.16.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.16.0-alpha
+[0.15.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.2-alpha
+[0.15.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.1-alpha
+[0.15.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.15.0-alpha
+[0.14.3-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.3-alpha
+[0.14.2-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.2-alpha
+[0.14.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.1-alpha
+[0.14.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.14.0-alpha
+[0.13.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.13.1-alpha
+[0.13.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.13.0-alpha
+[0.12.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.12.1-alpha
+[0.12.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.12.0-alpha
+[0.11.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.11.1-alpha
+[0.11.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.11.0-alpha
+[0.10.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.10.0-alpha
+[0.9.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.9.0-alpha
 [0.8.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.8.0-alpha
 [0.7.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.7.0-alpha
 [0.6.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.6.0-alpha

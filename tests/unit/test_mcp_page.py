@@ -128,6 +128,15 @@ def test_url_follows_port_field(page):
     assert page.agent_url_edit.text() == "http://127.0.0.1:31000/mcp"
 
 
+def test_wildcard_url_follows_allowed_hosts_field(page):
+    # A 0.0.0.0 bind is for agents elsewhere: show a name they can dial (#190).
+    page.load(_agent_cfg())
+    page.mcp_server_host_edit.setText("0.0.0.0")
+    assert page.agent_url_edit.text() == "http://127.0.0.1:30000/mcp"
+    page.mcp_server_allowed_hosts_edit.setText("localhost, 192.168.1.50")
+    assert page.agent_url_edit.text() == "http://192.168.1.50:30000/mcp"
+
+
 def test_command_shows_token(page):
     page.load(_agent_cfg())
     page.agent_combo.setCurrentIndex(page.agent_combo.findText("Claude Code"))
@@ -366,3 +375,27 @@ def test_generate_on_literal_does_not_ask(page, monkeypatch):
     page.load(_cfg())
     page._generate_mcp_auth_token()
     assert asked == [] and page.mcp_server_auth_token_edit.text() != "tok"
+
+
+def test_broken_ip_in_allowed_hosts_shows_a_warning(page):
+    # A dot typed for a comma made one bogus entry out of two IPs (#189).
+    page.load(_agent_cfg())
+    page.show()
+    assert not page.mcp_server_allowed_hosts_warning.isVisible()
+    page.mcp_server_allowed_hosts_edit.setText("192.168.68.75.192.168.68.52")
+    assert page.mcp_server_allowed_hosts_warning.isVisible()
+    assert "192.168.68.75.192.168.68.52" in \
+        page.mcp_server_allowed_hosts_warning.text()
+    page.mcp_server_allowed_hosts_edit.setText("192.168.68.75, 192.168.68.52")
+    assert not page.mcp_server_allowed_hosts_warning.isVisible()
+    page.hide()
+
+
+@pytest.mark.parametrize("entry,bad", [
+    ("192.168.1.50", False), ("freecad-pc.local", False), ("fd00::5", False),
+    ("localhost", False), ("192.168.1", True), ("192.168.1.256", True),
+    ("1.2.3.4.5", True), ("*", True),
+])
+def test_bad_host_entries(entry, bad):
+    from freecad_ai.ui.settings_pages.mcp_page import bad_host_entries
+    assert bad_host_entries([entry]) == ([entry] if bad else [])

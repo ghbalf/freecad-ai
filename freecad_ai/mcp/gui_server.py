@@ -169,6 +169,15 @@ def _ignore_sigpipe():
         logger.warning("Could not ignore SIGPIPE: %s", e)
 
 
+def _report_view_warning(message):
+    """One Report-view line, from any thread; outside FreeCAD, the log."""
+    try:
+        import FreeCAD
+        FreeCAD.Console.PrintWarning("FreeCAD AI: %s\n" % message)
+    except Exception:
+        logger.warning("%s", message)
+
+
 class ServerController:
     """Owns the one MCP server that may run in this process."""
 
@@ -212,7 +221,8 @@ class ServerController:
 
         transport = HTTPServerTransport(host=host, port=port,
                                         allowed_hosts=allowed_hosts,
-                                        auth_token=auth_token)
+                                        auth_token=auth_token,
+                                        report=_report_view_warning)
         transport.bind()  # raises OSError on the caller's thread — the point
         _ignore_sigpipe()
 

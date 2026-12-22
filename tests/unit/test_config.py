@@ -965,6 +965,62 @@ class TestConfigDirResolution:
         assert legacy_backup.is_dir()
         assert (legacy_backup / "config.json").read_text() == "stale duplicate from copy migration"
 
+    def test_resolve_leaves_another_versions_active_dir_alone(
+        self, tmp_path, monkeypatch
+    ):
+        """#191: on FreeCAD 1.0.x the legacy unversioned path IS the active
+        config dir (1.0 has no version folders), and it carries the marker.
+        A 1.1+ start must not sweep it, or 1.0.x loses its settings at every
+        1.1+ start. An unmarked legacy dir is still swept (previous test)."""
+        from freecad_ai.config import _ACTIVE_MARKER_FILE, _resolve_config_dir
+        from unittest.mock import patch
+
+        monkeypatch.delenv("FREECAD_AI_CONFIG_DIR", raising=False)
+        cfg = self._stage_config_dir(tmp_path)
+        uad = self._stage_uad(tmp_path)
+        target = cfg / "FreeCADAI"
+        target.mkdir()
+        (target / _ACTIVE_MARKER_FILE).write_text("1.1 active")
+
+        v10_dir = tmp_path / "fake-home" / ".config" / "FreeCAD" / "FreeCADAI"
+        v10_dir.mkdir(parents=True)
+        (v10_dir / _ACTIVE_MARKER_FILE).write_text("1.0 active")
+        (v10_dir / "config.json").write_text('{"src": "1.0"}')
+
+        with patch(
+            "freecad_ai.config._get_freecad_user_config_dir",
+            return_value=str(cfg),
+        ), patch(
+            "freecad_ai.config._get_freecad_user_app_data_dir",
+            return_value=str(uad),
+        ), patch(
+            "freecad_ai.config._legacy_config_dir",
+            return_value=str(v10_dir),
+        ):
+            result = _resolve_config_dir()
+
+        assert result == str(target)
+        assert (v10_dir / "config.json").read_text() == '{"src": "1.0"}'
+        assert not list(v10_dir.parent.glob("FreeCADAI.duplicate-cleanup*"))
+
+    def test_migrate_copies_another_versions_active_dir(self, tmp_path):
+        """#191: a first 1.1+ start takes its settings from 1.0.x's active
+        (marked) dir, but must copy them: moving would leave 1.0.x empty."""
+        from freecad_ai.config import _ACTIVE_MARKER_FILE, _migrate_to_target
+
+        v10_dir = tmp_path / "config" / "FreeCAD" / "FreeCADAI"
+        v10_dir.mkdir(parents=True)
+        (v10_dir / _ACTIVE_MARKER_FILE).write_text("1.0 active")
+        (v10_dir / "config.json").write_text('{"src": "1.0"}')
+        target = tmp_path / "config" / "FreeCAD" / "v1-1" / "FreeCADAI"
+
+        _migrate_to_target([str(tmp_path / "uad" / "FreeCADAI"), str(v10_dir)], str(target))
+
+        assert (target / "config.json").read_text() == '{"src": "1.0"}'
+        assert (target / _ACTIVE_MARKER_FILE).exists()
+        assert (v10_dir / "config.json").read_text() == '{"src": "1.0"}'
+        assert (v10_dir / _ACTIVE_MARKER_FILE).exists()
+
     def test_resolve_no_op_when_marker_present_and_no_stale_legacy(
         self, tmp_path, monkeypatch
     ):
