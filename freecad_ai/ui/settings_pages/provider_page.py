@@ -258,6 +258,7 @@ class ProviderPage(SettingsPage):
                       "Common: temperature, top_p, top_k, n, max_tokens,\n"
                       "presence_penalty, frequency_penalty, repetition_penalty.\n"
                       "max_tokens overrides Max Output Tokens for this profile.\n"
+                      "temperature = none (or empty) sends no temperature at all.\n"
                       "Values are auto-detected as number or string.")
         )
         model_params_layout.addWidget(self.model_params_table)
@@ -316,9 +317,14 @@ class ProviderPage(SettingsPage):
         self.section.apply_to(cfg)
         # cfg.temperature is still the job-level fallback create_client
         # passes when a profile states no temperature; keep it in step.
+        # A row that leaves temperature out (#199) is the profile's own
+        # business; the fallback stays a number.
         if self.section.model_edit.text().strip():
-            cfg.temperature = self._read_model_params_table().get(
+            temperature = self._read_model_params_table().get(
                 "temperature", cfg.temperature)
+            if isinstance(temperature, (int, float)) and not isinstance(
+                    temperature, bool):
+                cfg.temperature = temperature
 
     def view_label(self):
         return self.section.current_label()

@@ -1101,11 +1101,13 @@ oder nicht auswertbaren Antworten.</translation>
 Common: temperature, top_p, top_k, n, max_tokens,
 presence_penalty, frequency_penalty, repetition_penalty.
 max_tokens overrides Max Output Tokens for this profile.
+temperature = none (or empty) sends no temperature at all.
 Values are auto-detected as number or string.</source>
         <translation>Parameter werden in den Body der API-Anfrage übernommen.
 Üblich: temperature, top_p, top_k, n, max_tokens,
 presence_penalty, frequency_penalty, repetition_penalty.
 max_tokens überschreibt „Max. Ausgabe-Token“ für dieses Profil.
+temperature = none (oder leer) sendet gar keine temperature.
 Werte werden automatisch als Zahl oder Text erkannt.</translation>
     </message>
     <message>
