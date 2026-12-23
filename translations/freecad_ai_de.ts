@@ -548,6 +548,30 @@ Mit „Verbindung testen“ automatisch erkennen.</translation>
         <translation>Globalen Wert verwenden</translation>
     </message>
     <message>
+        <source>Auto</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <source>reasoning_content field</source>
+        <translation>Feld reasoning_content</translation>
+    </message>
+    <message>
+        <source>Thinking chunk in content</source>
+        <translation>Thinking-Chunk im Inhalt</translation>
+    </message>
+    <message>
+        <source>How the model's earlier reasoning is sent back with the conversation.
+Auto: as a thinking chunk in the message content for Mistral, as a reasoning_content field for all others.
+Change it only if the vendor rejects one form.</source>
+        <translation>Wie das frühere Reasoning des Modells mit dem Gesprächsverlauf zurückgeschickt wird.
+Automatisch: als Thinking-Chunk im Nachrichteninhalt für Mistral, als Feld reasoning_content für alle anderen.
+Nur ändern, wenn der Anbieter eine der beiden Formen ablehnt.</translation>
+    </message>
+    <message>
+        <source>Reasoning in history:</source>
+        <translation>Reasoning im Verlauf:</translation>
+    </message>
+    <message>
         <source>Compact older messages once the conversation is estimated above this many tokens.
 "Use global" takes the value from Behavior → Limits.</source>
         <translation>Ältere Nachrichten komprimieren, sobald die Unterhaltung auf mehr als diese Anzahl Token geschätzt wird.

@@ -243,6 +243,26 @@ class ProviderSection(QWidget):
         self._global_thinking = "off"
         self._fill_thinking_combo("anthropic")
 
+        # How reasoning goes back in the history (#202). Item data is the
+        # stored value; None is auto.
+        self.reasoning_history_combo = QtWidgets.QComboBox()
+        for text, value in (
+                (translate("SettingsDialog", "Auto"), None),
+                (translate("SettingsDialog", "reasoning_content field"), "field"),
+                (translate("SettingsDialog", "Thinking chunk in content"),
+                 "content")):
+            self.reasoning_history_combo.addItem(text, value)
+        self.reasoning_history_combo.setToolTip(
+            translate("SettingsDialog",
+                      "How the model's earlier reasoning is sent back with "
+                      "the conversation.\n"
+                      "Auto: as a thinking chunk in the message content for "
+                      "Mistral, as a reasoning_content field for all others.\n"
+                      "Change it only if the vendor rejects one form."))
+        provider_layout.addRow(
+            translate("SettingsDialog", "Reasoning in history:"),
+            self.reasoning_history_combo)
+
         provider_group.setLayout(provider_layout)
         layout.addWidget(provider_group)
 
@@ -681,6 +701,10 @@ class ProviderSection(QWidget):
         else:
             self.thinking_combo.setEditText(value)
 
+    def _show_reasoning_history(self, value) -> None:
+        index = self.reasoning_history_combo.findData(value)
+        self.reasoning_history_combo.setCurrentIndex(max(index, 0))
+
     def _thinking_value(self):
         """The combo's value as stored: None, "default" or the typed text."""
         text = self.thinking_combo.currentText().strip()
@@ -778,6 +802,8 @@ class ProviderSection(QWidget):
                 prof.context_window = max(typed, _COMPACT_ABOVE_FLOOR)
         if hasattr(self, "thinking_combo"):
             prof.thinking = self._thinking_value()
+        if hasattr(self, "reasoning_history_combo"):
+            prof.reasoning_history = self.reasoning_history_combo.currentData()
         # The Settings dialog writes its params table into prof.params
         # here; the preferences page has no table and leaves them alone.
         self.aboutToCommit.emit(prof)
@@ -840,6 +866,8 @@ class ProviderSection(QWidget):
         self._compact_shown = self.compact_above_spin.value()
         self._fill_thinking_combo(get_api_style(prof.name))
         self._show_thinking(prof.thinking)
+        if hasattr(self, "reasoning_history_combo"):
+            self._show_reasoning_history(prof.reasoning_history)
 
         is_active = label == self._active_profile
         # blockSignals, or populating the widgets would itself re-point

@@ -52,6 +52,7 @@ class LLMResponse:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
     stop_reason: str = "end_turn"
+    reasoning_content: str = ""
 
 
 @dataclass
@@ -175,6 +176,96 @@ def _current_claude_format(model: str) -> bool:
     if minor is None or len(minor) >= 8:
         return False
     return int(minor) > 6
+
+
+def _chunk_text(value) -> str:
+    """Flatten a Mistral thinking value: a string, a chunk, or a list of them."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "".join(_chunk_text(item) for item in value)
+    if isinstance(value, dict):
+        if value.get("type") == "text":
+            return value.get("text") or ""
+        if value.get("type") == "thinking":
+            return _chunk_text(value.get("thinking"))
+    return ""
+
+
+def _iter_openai_content(content):
+    """Yield ``("text" | "thinking", str)`` pieces of a message's content (#201).
+
+    Most providers send a string. Mistral's reasoning models send a list of
+    chunks: ``{"type": "thinking", "thinking": [<text chunks>]}`` and
+    ``{"type": "text", "text": ...}``. Other chunk types are skipped, never
+    shown as the answer.
+    """
+    if isinstance(content, str):
+        if content:
+            yield "text", content
+        return
+    if not isinstance(content, list):
+        return
+    for chunk in content:
+        if not isinstance(chunk, dict):
+            continue
+        if chunk.get("type") == "text":
+            text = chunk.get("text") or ""
+        elif chunk.get("type") == "thinking":
+            text = _chunk_text(chunk.get("thinking"))
+        else:
+            continue
+        if text:
+            yield chunk["type"], text
+
+
+def _split_openai_content(content) -> tuple[str, str]:
+    """Return ``(answer, reasoning)`` from a message's content."""
+    parts = {"text": [], "thinking": []}
+    for kind, text in _iter_openai_content(content):
+        parts[kind].append(text)
+    return "".join(parts["text"]), "".join(parts["thinking"])
+
+
+def _reasoning_content_by_default(provider_name: str, base_url: str) -> bool:
+    """Auto for ``reasoning_history``: Mistral wants the chunk form.
+
+    The Mistral preset, or any profile pointed at Mistral's own API. Every
+    other vendor keeps the top-level field unless its profile says otherwise.
+    """
+    return (provider_name == "mistral"
+            or "api.mistral.ai" in (base_url or "").lower())
+
+
+def _reasoning_as_content_chunk(message: dict) -> dict:
+    """Move ``reasoning_content`` into a thinking chunk (#202).
+
+    Mistral's chat endpoint refuses a top-level ``reasoning_content`` on an
+    assistant message (HTTP 422, "extra_forbidden") and takes the reasoning
+    back as the first chunk of ``content``. Returns a new dict; the stored
+    conversation keeps its provider-neutral form.
+    """
+    if "reasoning_content" not in message:
+        return message
+    converted = dict(message)
+    reasoning = converted.pop("reasoning_content")
+    if not reasoning or converted.get("role") != "assistant":
+        return converted
+    content = converted.get("content")
+    if isinstance(content, list):
+        if any(isinstance(c, dict) and c.get("type") == "thinking"
+               for c in content):
+            return converted
+        chunks = list(content)
+    elif content:
+        chunks = [{"type": "text", "text": content}]
+    else:
+        chunks = []
+    converted["content"] = [
+        {"type": "thinking", "thinking": [{"type": "text", "text": reasoning}]},
+        *chunks,
+    ]
+    return converted
 
 
 def omits_parameter(value) -> bool:
@@ -321,8 +412,11 @@ class LLMClient:
                  model: str, max_tokens: int = 4096, temperature: float = 0.3,
                  thinking: str = "off", model_params: dict | None = None,
                  prompt_caching: bool = False, log_usage: bool = False,
-                 cache_key: str = "", context_window: int = 0):
+                 cache_key: str = "", context_window: int = 0,
+                 reasoning_history: str | None = None):
         self.provider_name = provider_name
+        # None = auto; "field" / "content" force the form (#202).
+        self.reasoning_history = reasoning_history
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -593,6 +687,14 @@ class LLMClient:
             headers["Authorization"] = f"Bearer {resolved_key}"
         return headers
 
+    def _reasoning_as_content(self) -> bool:
+        """Whether history reasoning goes back as a thinking chunk (#202)."""
+        if self.reasoning_history == "content":
+            return True
+        if self.reasoning_history == "field":
+            return False
+        return _reasoning_content_by_default(self.provider_name, self.base_url)
+
     def _openai_body(self, messages: list[dict], system: str, stream: bool,
                      tools: list[dict] | None = None) -> dict:
         kind = _thinking_kind(self.thinking)
@@ -609,7 +711,10 @@ class LLMClient:
                 elif kind == "preset":
                     sys_content += "\n/think"
             msgs.append({"role": "system", "content": sys_content})
-        msgs.extend(messages)
+        if self._reasoning_as_content():
+            msgs.extend(_reasoning_as_content_chunk(m) for m in messages)
+        else:
+            msgs.extend(messages)
 
         body = {
             "model": self.model,
@@ -701,8 +806,10 @@ class LLMClient:
         body = self._openai_body(messages, system, stream=False)
         data = self._http_post(self._openai_url(), self._openai_headers(), body)
         try:
-            return data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError) as e:
+            text, _reasoning = _split_openai_content(
+                data["choices"][0]["message"]["content"])
+            return text
+        except (KeyError, IndexError, TypeError, AttributeError) as e:
             raise LLMError(f"Unexpected response format: {e}\n{json.dumps(data, indent=2)}")
 
     def _send_openai_tools(self, messages: list[dict], system: str,
@@ -712,7 +819,8 @@ class LLMClient:
         try:
             choice = data["choices"][0]
             msg = choice["message"]
-            text = msg.get("content") or ""
+            text, reasoning = _split_openai_content(msg.get("content"))
+            reasoning = reasoning or msg.get("reasoning_content") or ""
             finish = choice.get("finish_reason", "stop")
 
             # `or []`, not a get() default: a default is only reached when
@@ -734,7 +842,9 @@ class LLMClient:
                 self.response_truncated = True
 
             stop_reason = "tool_use" if (finish == "tool_calls" or tool_calls) else "end_turn"
-            return LLMResponse(text=text, tool_calls=tool_calls, stop_reason=stop_reason)
+            return LLMResponse(text=text, tool_calls=tool_calls,
+                               stop_reason=stop_reason,
+                               reasoning_content=reasoning)
         # TypeError/AttributeError: a null where the schema promises an object
         # or a list. Without them a body we cannot parse surfaces as a bare
         # "'NoneType' object is not iterable" -- no body, no field name, no
@@ -769,10 +879,12 @@ class LLMClient:
                 if reasoning:
                     yield LLMStreamEvent(type="thinking_delta", text=reasoning)
 
-                # Text content
-                content = delta.get("content")
-                if content:
-                    yield LLMStreamEvent(type="text_delta", text=content)
+                # Text content: a string, or Mistral's chunk list, which can
+                # carry thinking and answer in one delta (#201).
+                for kind, text in _iter_openai_content(delta.get("content")):
+                    yield LLMStreamEvent(
+                        type="text_delta" if kind == "text" else "thinking_delta",
+                        text=text)
 
                 # Tool calls
                 for tc_delta in delta.get("tool_calls") or []:
@@ -1501,6 +1613,7 @@ def create_client(cfg=None, utility: str | None = None, *,
         prompt_caching=cfg.optimize_prompt_caching and utility is None,
         log_usage=cfg.log_token_usage,
         cache_key=cache_key,
+        reasoning_history=chosen.reasoning_history,
         context_window=context_window_for(cfg, chosen),
     )
 

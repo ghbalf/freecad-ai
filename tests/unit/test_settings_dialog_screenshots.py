@@ -52,13 +52,16 @@ from freecad_ai.ui.settings_dialog import SettingsDialog  # noqa: E402
 # agent box made the dialog four tiles tall; -3 is scrolled to Skills, -4
 # to the bottom. Retaken 2026-11-20 (-2 and -3 only) for the Saved Files
 # group: -2 is scrolled to Limits, -3 to Tool Reranking, so no group falls
-# in the gap the 212 px push would otherwise open between them.
+# in the gap the 212 px push would otherwise open between them. Retaken
+# 2026-12-23 (settings-dialog.png only) for #202's "Reasoning in history"
+# row: the 31 px push moved the Limits heading out of the first shot, which
+# now ends just below Test Connection; -2 still starts at Limits.
 WIKI_IMAGE = {
     "LLM Provider": ("settings-dialog.png",),
     "Utility models": ("settings-dialog.png",),
     "Fallback when the chat model can't be reached": ("settings-dialog.png",),
     "Model Parameters": ("settings-dialog.png",),
-    "Limits": ("settings-dialog.png", "settings-dialog-2.png"),
+    "Limits": ("settings-dialog-2.png",),
     "Behavior": ("settings-dialog-2.png",),
     "Saved Files": ("settings-dialog-2.png",),
     "System Prompt": ("settings-dialog-2.png",),
@@ -78,9 +81,10 @@ WIKI_IMAGE = {
 RECORDED = {
     "LLM Provider": {
         # spins: 1 -- "Compact above" joined the group in #103.
-        # combos: 3 -- the editable "Thinking" combo joined it in #108.
+        # combos: 3 -- the editable "Thinking" combo joined it in #108;
+        # 4 -- "Reasoning in history" joined it in #202.
         "checkboxes": ("Use this profile for chat", "Model supports vision"),
-        "combos": 3, "spins": 1, "fields": 3, "buttons": 4},
+        "combos": 4, "spins": 1, "fields": 3, "buttons": 4},
     "Utility models": {
         # buttons: 1, not 0 -- Test Reranker moved into this group, beside
         # the Reranker dropdown it tests, in #101's Task 7.

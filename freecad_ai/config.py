@@ -419,6 +419,11 @@ class ProviderConfig:
     # None = use the global AppConfig.thinking. "default" sends no thinking
     # field at all; "off"/"on"/"extended" mean what they mean globally.
     thinking: str | None = None
+    # How reasoning goes back to the vendor in the history (#202). None =
+    # auto: a thinking chunk in `content` for Mistral, the top-level
+    # `reasoning_content` field for everyone else. "field" / "content"
+    # force one form for this profile.
+    reasoning_history: str | None = None
 
     CAPABILITY_FIELDS = ("vision_detected", "vision_override",
                          "tools_detected", "thinking_detected")
@@ -429,6 +434,10 @@ class ProviderConfig:
         self.name = provider_name
         self.base_url = preset.get("base_url", self.base_url)
         self.model = preset.get("default_model", self.model)
+
+
+#: The forced values of ``ProviderConfig.reasoning_history``; None is auto.
+REASONING_HISTORY_VALUES = ("field", "content")
 
 
 def _profile_from_dict(raw) -> "ProviderConfig":
@@ -468,6 +477,12 @@ def _profile_from_dict(raw) -> "ProviderConfig":
             kept["thinking"] = None
         else:
             kept["thinking"] = th.strip() or None
+    rh = kept.get("reasoning_history")
+    if rh is not None and rh not in REASONING_HISTORY_VALUES:
+        logger.warning(
+            "Profile reasoning_history %s is not one of %s — using auto.",
+            json.dumps(rh, default=str), ", ".join(REASONING_HISTORY_VALUES))
+        kept["reasoning_history"] = None
     return ProviderConfig(**kept)
 
 
