@@ -169,3 +169,52 @@ def test_other_providers_still_get_reasoning_content(provider, base_url):
     text_msg, tool_msg = _assistants(body)
     assert text_msg == HISTORY[1]
     assert tool_msg["reasoning_content"] == "Plan B."
+
+
+# ── the per-profile setting ─────────────────────────────────
+
+
+def _with_setting(value, provider="mistral", base_url="https://api.mistral.ai/v1"):
+    return LLMClient(provider_name=provider, base_url=base_url, api_key="k",
+                     model="m", reasoning_history=value)
+
+
+def test_content_sends_a_thinking_chunk_for_any_provider():
+    body = _with_setting("content", "custom", "https://example.invalid/v1")\
+        ._openai_body(HISTORY, "", False)
+    assert all("reasoning_content" not in m for m in _assistants(body))
+    assert _assistants(body)[0]["content"][0] == _thinking("Plan A.")
+
+
+def test_field_keeps_reasoning_content_even_for_mistral():
+    body = _with_setting("field")._openai_body(HISTORY, "", False)
+    assert _assistants(body)[0] == HISTORY[1]
+
+
+@pytest.mark.parametrize("value", [None, "auto", "bogus"])
+def test_auto_and_unknown_values_follow_the_provider(value):
+    mistral = _with_setting(value)._openai_body(HISTORY, "", False)
+    other = _with_setting(value, "deepseek", "https://api.deepseek.com")\
+        ._openai_body(HISTORY, "", False)
+    assert "reasoning_content" not in _assistants(mistral)[0]
+    assert _assistants(other)[0] == HISTORY[1]
+
+
+def test_create_client_passes_the_profile_setting():
+    from freecad_ai.config import AppConfig, ProviderConfig
+    from freecad_ai.llm.client import create_client
+    cfg = AppConfig()
+    cfg.profiles = {"p": ProviderConfig(name="deepseek", model="m",
+                                        base_url="https://api.deepseek.com",
+                                        reasoning_history="content")}
+    cfg.active_profile = "p"
+    assert create_client(cfg).reasoning_history == "content"
+
+
+@pytest.mark.parametrize("raw,kept", [
+    ("content", "content"), ("field", "field"), (None, None),
+    ("bogus", None), (3, None)])
+def test_config_keeps_only_known_values(raw, kept):
+    from freecad_ai.config import _profile_from_dict
+    prof = _profile_from_dict({"name": "mistral", "reasoning_history": raw})
+    assert prof.reasoning_history == kept

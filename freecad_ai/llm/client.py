@@ -227,13 +227,17 @@ def _split_openai_content(content) -> tuple[str, str]:
     return "".join(parts["text"]), "".join(parts["thinking"])
 
 
-def _is_mistral(provider_name: str, base_url: str) -> bool:
-    """The Mistral preset, or any profile pointed at Mistral's own API."""
+def _reasoning_content_by_default(provider_name: str, base_url: str) -> bool:
+    """Auto for ``reasoning_history``: Mistral wants the chunk form.
+
+    The Mistral preset, or any profile pointed at Mistral's own API. Every
+    other vendor keeps the top-level field unless its profile says otherwise.
+    """
     return (provider_name == "mistral"
             or "api.mistral.ai" in (base_url or "").lower())
 
 
-def _mistral_history_message(message: dict) -> dict:
+def _reasoning_as_content_chunk(message: dict) -> dict:
     """Move ``reasoning_content`` into a thinking chunk (#202).
 
     Mistral's chat endpoint refuses a top-level ``reasoning_content`` on an
@@ -408,8 +412,11 @@ class LLMClient:
                  model: str, max_tokens: int = 4096, temperature: float = 0.3,
                  thinking: str = "off", model_params: dict | None = None,
                  prompt_caching: bool = False, log_usage: bool = False,
-                 cache_key: str = "", context_window: int = 0):
+                 cache_key: str = "", context_window: int = 0,
+                 reasoning_history: str | None = None):
         self.provider_name = provider_name
+        # None = auto; "field" / "content" force the form (#202).
+        self.reasoning_history = reasoning_history
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -680,6 +687,14 @@ class LLMClient:
             headers["Authorization"] = f"Bearer {resolved_key}"
         return headers
 
+    def _reasoning_as_content(self) -> bool:
+        """Whether history reasoning goes back as a thinking chunk (#202)."""
+        if self.reasoning_history == "content":
+            return True
+        if self.reasoning_history == "field":
+            return False
+        return _reasoning_content_by_default(self.provider_name, self.base_url)
+
     def _openai_body(self, messages: list[dict], system: str, stream: bool,
                      tools: list[dict] | None = None) -> dict:
         kind = _thinking_kind(self.thinking)
@@ -696,8 +711,8 @@ class LLMClient:
                 elif kind == "preset":
                     sys_content += "\n/think"
             msgs.append({"role": "system", "content": sys_content})
-        if _is_mistral(self.provider_name, self.base_url):
-            msgs.extend(_mistral_history_message(m) for m in messages)
+        if self._reasoning_as_content():
+            msgs.extend(_reasoning_as_content_chunk(m) for m in messages)
         else:
             msgs.extend(messages)
 
@@ -1598,6 +1613,7 @@ def create_client(cfg=None, utility: str | None = None, *,
         prompt_caching=cfg.optimize_prompt_caching and utility is None,
         log_usage=cfg.log_token_usage,
         cache_key=cache_key,
+        reasoning_history=chosen.reasoning_history,
         context_window=context_window_for(cfg, chosen),
     )
 

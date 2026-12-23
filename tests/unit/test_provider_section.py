@@ -696,3 +696,41 @@ class TestThinking:
         section.commit()
         assert section.profiles()["cloud"].thinking == typed
 
+
+
+class TestReasoningHistory:
+    """#202: how a profile sends reasoning back in the history."""
+
+    def _items(self, section):
+        c = section.reasoning_history_combo
+        return [c.itemText(i) for i in range(c.count())]
+
+    def test_label_and_choices(self, section):
+        combo = section.reasoning_history_combo
+        form = combo.parentWidget().layout()
+        assert form.labelForField(combo).text() == "Reasoning in history:"
+        assert self._items(section) == [
+            "Auto", "reasoning_content field", "Thinking chunk in content"]
+
+    def test_default_is_auto_and_clean(self, section):
+        section.load(_cfg())
+        assert section.reasoning_history_combo.currentIndex() == 0
+        assert not section.is_dirty()
+
+    @pytest.mark.parametrize("index,stored", [
+        (0, None), (1, "field"), (2, "content")])
+    def test_choice_is_stored(self, section, index, stored):
+        section.load(_cfg())
+        section.reasoning_history_combo.setCurrentIndex(index)
+        section.commit()
+        assert section.profiles()["cloud"].reasoning_history == stored
+
+    def test_each_profile_shows_its_own_value(self, section):
+        cfg = _cfg()
+        cfg.profiles["cloud"].reasoning_history = "content"
+        section.load(cfg)
+        assert section.reasoning_history_combo.currentIndex() == 2
+        assert not section.is_dirty()
+        section.profile_combo.setCurrentIndex(
+            section.profile_combo.findData("local"))
+        assert section.reasoning_history_combo.currentIndex() == 0

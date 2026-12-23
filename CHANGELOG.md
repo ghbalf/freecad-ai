@@ -33,9 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   tool-call responses, and unknown chunk types are never shown as the answer.
 - **Mistral reasoning models: the second message no longer fails with
   HTTP 422 (#202).** Stored reasoning went back as `reasoning_content`, which
-  Mistral's API refuses. For the Mistral preset, and any profile pointed at
-  `api.mistral.ai`, it is now sent as a thinking chunk in the message content;
-  other providers are unchanged. Skill evaluation keeps the reasoning of
+  Mistral's API refuses. A new per-profile setting, **Reasoning in history**,
+  chooses the form: *Auto* (the default) sends a thinking chunk in the message
+  content for the Mistral preset and any profile pointed at `api.mistral.ai`,
+  and the `reasoning_content` field for everyone else, so existing profiles
+  are unchanged. *reasoning_content field* and *Thinking chunk in content*
+  force one form for a profile. Skill evaluation keeps the reasoning of
   non-streamed replies too. Both fixes are based on patches by kalbfuss.
 
 ## [0.36.1-alpha] - 2026-12-19
