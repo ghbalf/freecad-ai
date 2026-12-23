@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   switched off in the Atlara dashboard. Proposed by someone who works on
   Atlara, who disclosed the affiliation; no revenue share, referral or
   tracking is involved.
+- **bf16.ai provider preset.** An OpenAI-compatible API at
+  `https://api.bf16.ai/v1` serving open-weight models (DeepSeek, Kimi, Qwen,
+  GLM) on prepaid USD credits, listed after Atlara in the Settings dialog. The
+  default model is `deepseek/deepseek-v4.1-flash-uncensored`. Keys come from
+  https://bf16.ai/dashboard/keys; model ids and pricing are public at
+  https://api.bf16.ai/v1/models. Prompts and completions are processed in
+  memory without disk persistence on bf16.ai (non-content operational
+  telemetry is kept for 90 days; upstream compute sub-processors are contracted
+  for no-training and zero-day retention). Proposed by the BF16 Team, who
+  disclosed the affiliation; no revenue share, referral or tracking is
+  involved.
 
 ### Fixed
 

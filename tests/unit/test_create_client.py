@@ -122,6 +122,16 @@ class TestApiKeyFallback:
         assert supports_tools("atlara") is True
         assert PROVIDERS["atlara"]["base_url"] == "https://api.atlara.ai/v1"
 
+    def test_bf16_is_registered(self):
+        from freecad_ai.llm.providers import (
+            PROVIDERS, get_api_style, get_provider_names, supports_tools)
+        assert "bf16" in get_provider_names()
+        assert get_api_style("bf16") == "openai"
+        assert supports_tools("bf16") is True
+        assert PROVIDERS["bf16"]["base_url"] == "https://api.bf16.ai/v1"
+        assert (PROVIDERS["bf16"]["default_model"]
+                == "deepseek/deepseek-v4.1-flash-uncensored")
+
     def test_both_empty_yields_empty(self):
         cfg = _cfg()
         cfg.active_profile = "local"

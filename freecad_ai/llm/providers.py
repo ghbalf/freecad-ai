@@ -204,6 +204,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "bf16": {
+        "base_url": "https://api.bf16.ai/v1",
+        "default_model": "deepseek/deepseek-v4.1-flash-uncensored",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
