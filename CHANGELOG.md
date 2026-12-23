@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `temperature` row in the profile's Model Parameters to `none` (or leave its
   value empty). Mistral's reasoning models, such as `mistral-5-0-nano`, reject
   every temperature but 1.0 with an HTTP 400, and the plugin always sent one.
+- **Mistral reasoning models: answers arrive as chunk lists (#201).** Their
+  `content` is a list of thinking and text chunks instead of a string, which
+  crashed the chat with `TypeError: can only concatenate str (not "list") to
+  str`. The answer and the reasoning are now read apart in streamed, plain and
+  tool-call responses, and unknown chunk types are never shown as the answer.
+- **Mistral reasoning models: the second message no longer fails with
+  HTTP 422 (#202).** Stored reasoning went back as `reasoning_content`, which
+  Mistral's API refuses. For the Mistral preset, and any profile pointed at
+  `api.mistral.ai`, it is now sent as a thinking chunk in the message content;
+  other providers are unchanged. Skill evaluation keeps the reasoning of
+  non-streamed replies too. Both fixes are based on patches by kalbfuss.
 
 ## [0.36.1-alpha] - 2026-12-19
 

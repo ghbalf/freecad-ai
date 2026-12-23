@@ -406,8 +406,10 @@ class SkillEvaluator:
                     llm_error=True,
                 )
 
+            reasoning = getattr(response, "reasoning_content", "") or None
             if not response.tool_calls:
-                conv.add_assistant_message(response.text)
+                conv.add_assistant_message(response.text,
+                                           reasoning_content=reasoning)
                 logger.info("Eval completed: %d tool calls, %d errors",
                             tool_calls, errors)
                 return EvalResult(
@@ -422,7 +424,7 @@ class SkillEvaluator:
             conv.add_assistant_message(response.text, tool_calls=[
                 {"id": tc.id, "name": tc.name, "arguments": tc.arguments}
                 for tc in response.tool_calls
-            ])
+            ], reasoning_content=reasoning)
 
             for tc in response.tool_calls:
                 if self._cancelled:
