@@ -8,7 +8,11 @@ set -e
 cd "$(dirname "$0")"
 
 # Every file with translatable strings, so a new one can't be forgotten.
-mapfile -t SOURCES < <(grep -rlE --include='*.py' \
+# A read loop, not mapfile: macOS still ships bash 3.2, which has no mapfile.
+SOURCES=()
+while IFS= read -r file; do
+    SOURCES+=("$file")
+done < <(grep -rlE --include='*.py' \
     '\b(translate|QT_TRANSLATE_NOOP)\(' ../InitGui.py ../freecad_ai | sort)
 
 if [ "$1" = "--list-sources" ]; then
