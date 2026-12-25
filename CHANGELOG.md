@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   switched off in the Atlara dashboard. Proposed by someone who works on
   Atlara, who disclosed the affiliation; no revenue share, referral or
   tracking is involved.
+- **TrustedRouter provider preset.** An OpenAI-compatible multi-provider
+  gateway at `https://api.trustedrouter.com/v1`, listed after Atlara in the
+  Settings dialog. The default model is `deepseek/deepseek-v4-flash`; any chat
+  model id from https://api.trustedrouter.com/v1/models can be entered instead.
+  Keys come from https://trustedrouter.com/console/api-keys. Proposed by
+  someone who works on TrustedRouter, who disclosed the affiliation.
 
 ### Fixed
 
