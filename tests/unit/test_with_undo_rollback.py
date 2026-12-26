@@ -8,6 +8,8 @@ before and keep working. Objects that were already broken or pending a
 recompute, and everything depending on them, are never blamed on the step.
 """
 
+import importlib
+
 import pytest
 
 from freecad_ai.tools import freecad_tools as ft
@@ -64,7 +66,10 @@ class FakeDoc:
 @pytest.fixture
 def use_doc(monkeypatch):
     def _use(doc):
-        from freecad_ai.core import active_document
+        # The module sys.modules serves, which _with_undo imports from. An
+        # earlier test's patch.dict(sys.modules) can drop it, leaving the
+        # package attribute pointing at a stale copy.
+        active_document = importlib.import_module("freecad_ai.core.active_document")
         monkeypatch.setattr(active_document, "get_synced_active_document", lambda: doc)
         return doc
     return _use

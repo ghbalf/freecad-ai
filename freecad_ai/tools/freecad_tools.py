@@ -679,16 +679,40 @@ def _constraint_value(c) -> str:
     return f"{c.Value}"
 
 
+# solve() codes -> (sketch list attribute, label, advice) (#211). FreeCAD
+# numbers the listed constraints from 1; the tools number them from 0.
+_SOLVE_FAILURES = {
+    -5: ("MalformedConstraints", "Malformed constraints",
+         "they refer to a point the geometry doesn't have. "
+         "Points: 1=start, 2=end, 3=centre of a circle or arc."),
+    -3: ("ConflictingConstraints", "Conflicting constraints",
+         "they contradict each other; remove or change one."),
+    -2: ("RedundantConstraints", "Redundant constraints",
+         "other constraints already fix the same thing; remove them."),
+}
+
+
+def _solve_failure(sketch, code: int) -> str:
+    if code not in _SOLVE_FAILURES:
+        return (" The solver failed — check the constraints, for example a "
+                "distance between a geometry and itself or values that cannot be met.")
+    attr, label, advice = _SOLVE_FAILURES[code]
+    numbers = ", ".join(str(n - 1) for n in getattr(sketch, attr, []) or [])
+    return f" {label}: {numbers} — {advice}" if numbers else f" {label} — {advice}"
+
+
 def _constraint_status(sketch, under_hint: str = "") -> str:
-    """' Fully constrained.' / ' Under-constrained (N DOF remaining)…' / ' Over-constrained…'.
+    """' Fully constrained.' / ' Under-constrained (N DOF remaining)…', or why it
+    doesn't solve: malformed, conflicting or redundant constraints, or a failed solve.
 
     ``sketch.solve()`` returns a status code (0 = solved, negative = conflicting
     or redundant constraints), not the degrees of freedom; the count is
     ``sketch.DoF`` (FreeCAD 1.0+).
     """
     try:
-        if sketch.solve() < 0:
-            return " Over-constrained — remove conflicting or redundant constraints."
+        code = sketch.solve()
+        if code < 0:
+            return _solve_failure(sketch, code)
         dof = sketch.DoF
     except Exception:
         return ""
@@ -1038,9 +1062,12 @@ CREATE_SKETCH = ToolDefinition(
                   required=False, items={"type": "object"}),
         ToolParam("constraints", "array",
                   "List of Sketcher constraints. Each has 'type', first (geometry index), "
-                  "optional first_pos/second/second_pos, and value for dimensions "
-                  "(e.g. {type:'Distance', first:0, value:50}; "
-                  "{type:'Angle', first:0, value:30} — Angle values in degrees).",
+                  "optional first_pos/second/second_pos, and value for dimensions. "
+                  "Points (first_pos/second_pos): 1=start, 2=end, 3=centre (circle, arc, ellipse). Geometry -1 is the X axis and -2 the Y axis; -1 with pos 1 is the sketch origin. "
+                  "Examples: {type:'Distance', first:0, value:50}; "
+                  "{type:'Angle', first:0, value:30} (Angle values in degrees); "
+                  "circle 0 centred at x=40: {type:'DistanceX', first:-1, first_pos:1, "
+                  "second:0, second_pos:3, value:40}.",
                   required=False, items={"type": "object"}),
         ToolParam("label", "string", "Display label for the sketch", required=False, default=""),
         ToolParam("offset", "number", "Offset the sketch along the plane normal (e.g. offset=40 on XY places sketch at z=40)", required=False, default=0.0),
@@ -1673,15 +1700,17 @@ EDIT_SKETCH = ToolDefinition(
                   required=False, items={"type": "integer"}),
         ToolParam("add_constraints", "array",
                   "Constraints to add. Each has 'type' plus: "
-                  "first (geometry index, required), first_pos (vertex: 1=start 2=end), "
+                  "first (geometry index, required), first_pos (point), "
                   "second (2nd geometry index), second_pos, value (for dimensional). "
+                  "Points (first_pos/second_pos): 1=start, 2=end, 3=centre (circle, arc, ellipse). Geometry -1 is the X axis and -2 the Y axis; -1 with pos 1 is the sketch origin. "
                   "Optional 'expression' to bind dimensional value. "
                   "Examples: "
                   "{type:'Horizontal', first:0}, "
                   "{type:'Coincident', first:0, first_pos:2, second:1, second_pos:1}, "
                   "{type:'Distance', first:0, value:25.0}, "
                   "{type:'Angle', first:0, value:30} (Angle values in degrees), "
-                  "{type:'DistanceX', first:0, first_pos:1, second:0, second_pos:2, value:40, expression:'Vars.width'}.",
+                  "{type:'DistanceX', first:0, first_pos:1, second:0, second_pos:2, value:40, expression:'Vars.width'}, "
+                  "centre of circle 0 at y=0: {type:'DistanceY', first:-1, first_pos:1, second:0, second_pos:3, value:0}.",
                   required=False, items={"type": "object"}),
         ToolParam("remove_constraints", "array",
                   "Constraint indices to remove (0-based, highest-first).",

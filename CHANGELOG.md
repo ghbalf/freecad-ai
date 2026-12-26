@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Sketch tools say why a sketch doesn't solve** (#211). `create_sketch` and
+  `edit_sketch` reported "Over-constrained" for every failed solve. They now name
+  the cause FreeCAD reports (malformed, conflicting or redundant constraints, or a
+  failed solve) and list the constraints concerned, numbered from 0 like
+  `remove_constraints`. In a test, a model spent seven rounds chasing a malformed
+  constraint that had been reported as over-constrained.
+- **Sketch tools document the point numbers** (#210): `3` is the centre of a
+  circle, arc or ellipse, geometry `-1`/`-2` are the X/Y axes, and `-1` point `1`
+  is the sketch origin, with an example that centres a circle.
 - **A profile can leave `temperature` out of its requests (#199).** Set a
   `temperature` row in the profile's Model Parameters to `none` (or leave its
   value empty). Mistral's reasoning models, such as `mistral-5-0-nano`, reject
