@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   model id from https://api.trustedrouter.com/v1/models can be entered instead.
   Keys come from https://trustedrouter.com/console/api-keys. Proposed by
   someone who works on TrustedRouter, who disclosed the affiliation.
+- **DropRouter provider preset.** An OpenAI-compatible multi-provider gateway at
+  `https://droprouter.com/v1`, listed after TrustedRouter in the Settings
+  dialog. The default model is `deepseek-v4.1-flash`; any chat model id from
+  https://droprouter.com/v1/models can be entered instead. Keys come from
+  https://droprouter.com/#api-keys. Proposed by the person who runs DropRouter,
+  who disclosed the affiliation.
 
 ### Fixed
 

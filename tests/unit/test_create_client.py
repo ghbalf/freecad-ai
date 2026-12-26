@@ -131,6 +131,14 @@ class TestApiKeyFallback:
         assert (PROVIDERS["trustedrouter"]["base_url"]
                 == "https://api.trustedrouter.com/v1")
 
+    def test_droprouter_is_registered(self):
+        from freecad_ai.llm.providers import (
+            PROVIDERS, get_api_style, get_provider_names, supports_tools)
+        assert "droprouter" in get_provider_names()
+        assert get_api_style("droprouter") == "openai"
+        assert supports_tools("droprouter") is True
+        assert PROVIDERS["droprouter"]["base_url"] == "https://droprouter.com/v1"
+
     def test_both_empty_yields_empty(self):
         cfg = _cfg()
         cfg.active_profile = "local"
