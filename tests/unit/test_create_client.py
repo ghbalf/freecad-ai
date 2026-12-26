@@ -122,6 +122,15 @@ class TestApiKeyFallback:
         assert supports_tools("atlara") is True
         assert PROVIDERS["atlara"]["base_url"] == "https://api.atlara.ai/v1"
 
+    def test_trustedrouter_is_registered(self):
+        from freecad_ai.llm.providers import (
+            PROVIDERS, get_api_style, get_provider_names, supports_tools)
+        assert "trustedrouter" in get_provider_names()
+        assert get_api_style("trustedrouter") == "openai"
+        assert supports_tools("trustedrouter") is True
+        assert (PROVIDERS["trustedrouter"]["base_url"]
+                == "https://api.trustedrouter.com/v1")
+
     def test_both_empty_yields_empty(self):
         cfg = _cfg()
         cfg.active_profile = "local"

@@ -204,6 +204,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "trustedrouter": {
+        "base_url": "https://api.trustedrouter.com/v1",
+        "default_model": "deepseek/deepseek-v4-flash",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
