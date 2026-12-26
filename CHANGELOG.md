@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   are unchanged. *reasoning_content field* and *Thinking chunk in content*
   force one form for a profile. Skill evaluation keeps the reasoning of
   non-streamed replies too. Both fixes are based on patches by kalbfuss.
+- **Code in the chat is monospaced on macOS.** The chat asked only for a font
+  family called `monospace`, which macOS does not have, so Qt drew code
+  blocks, inline code and tool output in the proportional system font. It now
+  names Menlo and Consolas as fallbacks. Linux is unchanged.
 
 ## [0.36.1-alpha] - 2026-12-19
 

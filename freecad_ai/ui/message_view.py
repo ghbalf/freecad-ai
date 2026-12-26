@@ -28,6 +28,10 @@ BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
 # Match *italic*
 ITALIC_RE = re.compile(r"\*(.+?)\*")
 
+# macOS has no family called "monospace", and Qt then falls back to the
+# proportional system font. Menlo is its monospaced one; Consolas is Windows'.
+MONO_FONT = "monospace, Menlo, Consolas"
+
 _CACHED_THEME_NAME = None
 _CACHED_THEME_COLORS = None
 
@@ -283,7 +287,7 @@ def render_code_block(code: str, language: str = "python") -> str:
         f'<div style="padding: 2px 8px; font-size: 11px; color: {colors["code_lang"]}; '
         f'background-color: {colors["code_lang_bg"]};">{language}</div>'
         f'<pre style="margin: 0; padding: 8px; color: {colors["code_text"]}; '
-        f'font-family: monospace; font-size: 13px; overflow-x: auto;">'
+        f'font-family: {MONO_FONT}; font-size: 13px; overflow-x: auto;">'
         f'{escaped}</pre></div>'
     )
 
@@ -362,7 +366,7 @@ def render_execution_result(success: bool, stdout: str, stderr: str) -> str:
         parts.append(
             f'<pre style="margin: 4px 0 0 0; padding: 4px 8px; '
             f'background-color: {colors["stdout_bg"]}; font-size: 12px; '
-            f'font-family: monospace; color: {colors["stdout_text"]};">{escaped_out}</pre>'
+            f'font-family: {MONO_FONT}; color: {colors["stdout_text"]};">{escaped_out}</pre>'
         )
 
     if stderr.strip():
@@ -370,7 +374,7 @@ def render_execution_result(success: bool, stdout: str, stderr: str) -> str:
         parts.append(
             f'<pre style="margin: 4px 0 0 0; padding: 4px 8px; '
             f'background-color: {colors["stderr_bg"]}; font-size: 12px; '
-            f'font-family: monospace; color: {colors["stderr_text"]};">{escaped_err}</pre>'
+            f'font-family: {MONO_FONT}; color: {colors["stderr_text"]};">{escaped_err}</pre>'
         )
 
     parts.append('</div>')
@@ -428,7 +432,7 @@ def render_tool_call(tool_name: str, call_id: str, started: bool = True,
             parts.append(
                 f'<pre style="margin: 4px 0 0 0; padding: 4px 8px; '
                 f'background-color: {colors["tool_output_bg"]}; font-size: 11px; '
-                f'font-family: monospace; color: {colors["stdout_text"]};">{escaped_output}</pre>'
+                f'font-family: {MONO_FONT}; color: {colors["stdout_text"]};">{escaped_output}</pre>'
             )
 
         parts.append('</div>')
@@ -600,7 +604,8 @@ def _format_inline(text: str) -> str:
     # Inline code
     text = INLINE_CODE_RE.sub(
         '<code style="background-color: {bg}; color: {fg}; padding: 1px 4px; '
-        'border-radius: 3px; font-family: monospace;">\\1</code>'.format(
+        'border-radius: 3px; font-family: {font};">\\1</code>'.format(
+            font=MONO_FONT,
             bg=colors["inline_code_bg"],
             fg=colors["inline_code_text"],
         ),
