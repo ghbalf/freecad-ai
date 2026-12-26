@@ -210,6 +210,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "droprouter": {
+        "base_url": "https://droprouter.com/v1",
+        "default_model": "deepseek-v4.1-flash",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
