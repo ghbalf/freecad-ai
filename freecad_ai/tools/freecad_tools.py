@@ -721,6 +721,81 @@ def _constraint_status(sketch, under_hint: str = "") -> str:
     return " Fully constrained."
 
 
+def _add_point_geometry(sketch, geo: dict) -> int | None:
+    """Add a ``polygon`` or ``bspline`` given by ``points`` (#215).
+
+    polygon: straight segments through the points, closed, with coincident
+    constraints at the corners. bspline: an interpolating B-spline through the
+    points, periodic when ``closed`` is true. Returns the number of geometries
+    added, or None when *geo* is another type.
+    """
+    import FreeCAD as App
+    import Part
+    import Sketcher
+
+    kind = geo.get("type", "")
+    if kind not in ("polygon", "bspline"):
+        return None
+    pts = [App.Vector(float(p[0]), float(p[1]), 0) for p in geo.get("points", [])]
+    if kind == "polygon":
+        if len(pts) < 3:
+            raise ValueError("polygon needs at least 3 points")
+        n = len(pts)
+        base = sketch.GeometryCount
+        for i in range(n):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % n]))
+        for i in range(n):
+            sketch.addConstraint(Sketcher.Constraint(
+                "Coincident", base + i, 2, base + (i + 1) % n, 1))
+        return n
+    closed = bool(geo.get("closed", False))
+    if len(pts) < (3 if closed else 2):
+        raise ValueError("bspline needs at least 3 points when closed, 2 when open")
+    if closed and pts[0].isEqual(pts[-1], 1e-9):
+        pts = pts[:-1]  # the periodic curve closes itself
+    curve = Part.BSplineCurve()
+    curve.interpolate(Points=pts, PeriodicFlag=closed)
+    sketch.addGeometry(curve)
+    return 1
+
+
+def _origin_plane_placement(plane: str, offset: float = 0.0):
+    """The placement of a body's XY/XZ/YZ origin plane, moved *offset* along
+    its normal (XY +Z, XZ -Y, YZ +X) -- for sketches that are not attached."""
+    import FreeCAD as App
+    rows = {  # columns are the sketch's X, Y and normal in global coordinates
+        "XY": (1, 0, 0, 0, 1, 0, 0, 0, 1),
+        "XZ": (1, 0, 0, 0, 0, -1, 0, 1, 0),
+        "YZ": (0, 0, 1, 1, 0, 0, 0, 1, 0),
+    }[plane.upper() if plane.upper() in ("XY", "XZ", "YZ") else "XY"]
+    m = App.Matrix(rows[0], rows[1], rows[2], 0, rows[3], rows[4], rows[5], 0,
+                   rows[6], rows[7], rows[8], 0, 0, 0, 0, 1)
+    rot = App.Rotation(m)
+    return App.Placement(rot.multVec(App.Vector(0, 0, offset)), rot)
+
+
+def _sketch_frame(sketch) -> dict:
+    """Where a sketch lies, in global coordinates (#214): its origin, the
+    directions of its local X and Y axes, and its normal. A geometry point
+    (u, v) sits at origin + u * x_axis + v * y_axis."""
+    import FreeCAD as App
+    pl = sketch.getGlobalPlacement()
+    def vec(v):
+        return [round(c, 3) + 0.0 for c in v]  # + 0.0 turns -0.0 into 0.0
+    return {"origin": vec(pl.Base),
+            "x_axis": vec(pl.Rotation.multVec(App.Vector(1, 0, 0))),
+            "y_axis": vec(pl.Rotation.multVec(App.Vector(0, 1, 0))),
+            "normal": vec(pl.Rotation.multVec(App.Vector(0, 0, 1)))}
+
+
+def _frame_line(frame: dict) -> str:
+    def fmt(v):
+        return "(" + ", ".join(f"{c:g}" for c in v) + ")"
+    return (f"\nSketch origin {fmt(frame['origin'])}; local X → {fmt(frame['x_axis'])}, "
+            f"local Y → {fmt(frame['y_axis'])}, normal {fmt(frame['normal'])}. "
+            "A point (u, v) lies at origin + u·X + v·Y.")
+
+
 def _handle_create_sketch(
     plane: str = "XY",
     body_name: str = "",
@@ -819,21 +894,19 @@ def _handle_create_sketch(
                 sketch.AttachmentSupport = [(plane_feat, "")]
                 sketch.MapMode = "FlatFace"
 
-        # Offset along the attachment normal. For face/plane attachments the
-        # sketch's local Z is the face/plane normal, so offset is (0,0,offset).
-        # For origin planes keep the explicit per-plane vector.
-        if offset != 0:
-            if spec["mode"] in ("face", "plane"):
+        # Offset along the attachment normal. AttachmentOffset is in the
+        # sketch's own coordinates, whose Z is the normal of whatever it is
+        # attached to -- a face, a datum plane or a body's origin plane alike
+        # (XY +Z, XZ -Y, YZ +X). A per-plane vector here shifted XZ/YZ
+        # sketches within their plane (#213).
+        if sketch.MapMode != "Deactivated":
+            if offset != 0:
                 sketch.AttachmentOffset = App.Placement(
                     App.Vector(0, 0, offset), App.Rotation())
-            else:
-                offset_map = {
-                    "XY": App.Vector(0, 0, offset),
-                    "XZ": App.Vector(0, offset, 0),
-                    "YZ": App.Vector(offset, 0, 0),
-                }
-                ovec = offset_map.get(plane.upper(), App.Vector(0, 0, offset))
-                sketch.AttachmentOffset = App.Placement(ovec, App.Rotation())
+        else:
+            # Not attached (no body): AttachmentOffset would be ignored, and so
+            # was `plane`. Place it like the body's origin plane would (#213).
+            sketch.Placement = _origin_plane_placement(plane, offset)
 
         doc.recompute()
 
@@ -860,7 +933,10 @@ def _handle_create_sketch(
                     except (ValueError, TypeError):
                         continue
                 geo_type = geo.get("type", "")
-                if geo_type == "line":
+                added = _add_point_geometry(sketch, geo)
+                if added is not None:
+                    geo_count += added
+                elif geo_type == "line":
                     p1 = App.Vector(geo.get("x1", 0), geo.get("y1", 0), 0)
                     p2 = App.Vector(geo.get("x2", 0), geo.get("y2", 0), 0)
                     sketch.addGeometry(Part.LineSegment(p1, p2))
@@ -1011,15 +1087,27 @@ def _handle_create_sketch(
                 + "\n".join(f"  {d}" for d in constraint_details)
             )
 
+        # Anything but a plain XY sketch: say where it is, so geometry
+        # coordinates aren't guesswork (#214).
+        try:
+            frame = _sketch_frame(sketch)
+        except Exception:
+            frame = None
+        frame_info = ""
+        if frame and frame != {"origin": [0.0, 0.0, 0.0], "x_axis": [1.0, 0.0, 0.0],
+                               "y_axis": [0.0, 1.0, 0.0], "normal": [0.0, 0.0, 1.0]}:
+            frame_info = _frame_line(frame)
+
         return ToolResult(
             success=True,
             output=(
                 ("⚠ " + " ".join(warnings) + "\n" if warnings else "")
                 + f"Created sketch '{sketch.Name}' with {geo_count} geometries"
                 f" and {constraint_count} constraints.{constraint_status}"
+                f"{frame_info}"
                 f"{constraint_info}"
                 f"\nUse sketch_name='{sketch.Name}' in pad_sketch/pocket_sketch."),
-            data={"name": sketch.Name, "label": sketch.Label,
+            data={"name": sketch.Name, "label": sketch.Label, "placement": frame,
                   "geometry_count": geo_count, "constraint_count": constraint_count,
                   "constraints": constraint_details,
                   "fully_constrained": getattr(sketch, "FullyConstrained", None)},
@@ -1031,19 +1119,22 @@ def _handle_create_sketch(
 CREATE_SKETCH = ToolDefinition(
     name="create_sketch",
     description=(
-        "Create a 2D sketch with geometry (lines, circles, arcs, rectangles) and constraints. "
+        "Create a 2D sketch with geometry (lines, circles, arcs, rectangles, polygons, "
+        "B-splines) and constraints. "
         "This is ALSO the correct tool to attach a sketch to a SELECTED or named planar "
         "face of an existing solid (pass support='Obj', face='Face6' — get the name from "
         "list_faces) or to a datum plane (support='PlaneName'); do NOT hand-write an "
         "AttachmentSupport/MapMode macro for this. Without support it attaches to the origin "
-        "`plane` (XY/XZ/YZ). "
+        "`plane` (XY/XZ/YZ). For anything but a plain XY sketch the result reports the "
+        "sketch's placement: its origin and local X/Y axes in global coordinates, so a "
+        "sketch point (u, v) lies at origin + u·X + v·Y. Use it to place geometry on a face. "
         "For PartDesign, specify body_name to add the sketch to a body. "
         "Rectangle dimensions can be expression strings for parametric models: "
         "width='Variables.length', height='Variables.width'. "
-        "IMPORTANT: rectangles and circles auto-generate all necessary constraints "
-        "(Coincident, Horizontal, Vertical, DistanceX, DistanceY, Radius). "
-        "Do NOT add DistanceX/DistanceY/Radius in the constraints array for these — "
-        "they are already constrained by the coordinates and dimensions you provide. "
+        "IMPORTANT: rectangles auto-generate their constraints (Coincident, Horizontal, "
+        "Vertical, DistanceX, DistanceY); do NOT add DistanceX/DistanceY for them. Circles "
+        "and arcs are placed but get no constraints: add Radius and centre constraints "
+        "(see `constraints`) only if the sketch must be fully defined. "
         "COORDINATE SYSTEM: FreeCAD sketches use Y-up. When converting from SVG, images, "
         "or screen coordinates (which use Y-down), negate all Y values."
     ),
@@ -1058,7 +1149,11 @@ CREATE_SKETCH = ToolDefinition(
                   "rectangle: {x,y,width,height}, "
                   "circle: {cx,cy,radius}, "
                   "arc: {cx,cy,radius,start_angle,end_angle} (angles in degrees, "
-                  "counter-clockwise from +X).",
+                  "counter-clockwise from +X), "
+                  "polygon: {points:[[x,y],...]} (closed straight segments, at least 3 points), "
+                  "bspline: {points:[[x,y],...], closed:true|false} (smooth curve through the "
+                  "points; closed=true makes a periodic closed profile, e.g. a cam, that pads "
+                  "directly).",
                   required=False, items={"type": "object"}),
         ToolParam("constraints", "array",
                   "List of Sketcher constraints. Each has 'type', first (geometry index), "
@@ -1070,7 +1165,11 @@ CREATE_SKETCH = ToolDefinition(
                   "second:0, second_pos:3, value:40}.",
                   required=False, items={"type": "object"}),
         ToolParam("label", "string", "Display label for the sketch", required=False, default=""),
-        ToolParam("offset", "number", "Offset the sketch along the plane normal (e.g. offset=40 on XY places sketch at z=40)", required=False, default=0.0),
+        ToolParam("offset", "number",
+                  "Move the sketch along its plane's normal. Normals: XY +Z, XZ -Y, YZ +X, "
+                  "a face or datum plane its own normal. So offset=40 places an XY sketch at "
+                  "z=40, an XZ sketch at y=-40 and a YZ sketch at x=40. Pads also extrude "
+                  "along the normal.", required=False, default=0.0),
         ToolParam("support", "string",
                   "Object to attach the sketch to: a solid (with `face`) or a "
                   "datum/origin plane object (by name). Overrides `plane`. If "
@@ -1079,6 +1178,8 @@ CREATE_SKETCH = ToolDefinition(
                   required=False, default=""),
         ToolParam("face", "string",
                   "Planar sub-element of `support` to sketch on, e.g. 'Face6'. "
+                  "The sketch origin is not the face centre: read the origin and axes "
+                  "from the placement in the result. "
                   "Get face names from list_faces. Requires `support`. The face "
                   "must be planar.",
                   required=False, default=""),
@@ -1481,7 +1582,10 @@ def _handle_edit_sketch(
                     except (ValueError, TypeError):
                         continue
                 geo_type = geo.get("type", "")
-                if geo_type == "line":
+                added = _add_point_geometry(sketch, geo)
+                if added is not None:
+                    geo_added += added
+                elif geo_type == "line":
                     p1 = App.Vector(geo.get("x1", 0), geo.get("y1", 0), 0)
                     p2 = App.Vector(geo.get("x2", 0), geo.get("y2", 0), 0)
                     sketch.addGeometry(Part.LineSegment(p1, p2))
@@ -1532,20 +1636,6 @@ def _handle_edit_sketch(
                     sketch.addConstraint(
                         Sketcher.Constraint("DistanceY", g+1, 1, g+1, 2, float(y2 - y1)))
                     geo_added += 4
-                elif geo_type == "polygon":
-                    points = geo.get("points", [])
-                    if len(points) >= 2:
-                        for i in range(len(points)):
-                            p1 = App.Vector(points[i][0], points[i][1], 0)
-                            p2 = App.Vector(points[(i + 1) % len(points)][0],
-                                            points[(i + 1) % len(points)][1], 0)
-                            sketch.addGeometry(Part.LineSegment(p1, p2))
-                            geo_added += 1
-                        n = len(points)
-                        base = sketch.GeometryCount - n
-                        for i in range(n):
-                            sketch.addConstraint(Sketcher.Constraint(
-                                "Coincident", base + i, 2, base + (i + 1) % n, 1))
 
         # ── Add constraints
         if add_constraints:
@@ -1664,11 +1754,11 @@ EDIT_SKETCH = ToolDefinition(
     name="edit_sketch",
     description=(
         "Modify an existing sketch: add/remove geometry and constraints in one call. "
-        "Geometry types: line, circle, arc, rectangle, polygon (same format as create_sketch). "
-        "IMPORTANT: rectangles and circles auto-generate all necessary constraints "
-        "(Coincident, Horizontal, Vertical, DistanceX, DistanceY, Radius). "
-        "Do NOT add DistanceX/DistanceY/Radius constraints for rectangles or circles — "
-        "they are already constrained by the geometry coordinates and dimensions you provide. "
+        "Geometry types: line, circle, arc, rectangle, polygon, bspline (same format as "
+        "create_sketch). "
+        "IMPORTANT: rectangles auto-generate their constraints (Coincident, Horizontal, "
+        "Vertical, DistanceX, DistanceY); do NOT add DistanceX/DistanceY for them. Circles "
+        "and arcs get no constraints. "
         "Only add constraints for relationships BETWEEN geometries (e.g. Coincident to pin "
         "a circle center to a rectangle edge). "
         "COORDINATE SYSTEM: FreeCAD sketches use Y-up. When converting from SVG, images, "
@@ -1693,7 +1783,9 @@ EDIT_SKETCH = ToolDefinition(
                   "circle: {type:'circle',cx,cy,radius}, "
                   "arc: {type:'arc',cx,cy,radius,start_angle,end_angle} (degrees, "
                   "counter-clockwise from +X), "
-                  "polygon: {type:'polygon',points:[[x,y],...]}.",
+                  "polygon: {type:'polygon',points:[[x,y],...]} (closed, at least 3 points), "
+                  "bspline: {type:'bspline',points:[[x,y],...],closed:true|false} (smooth "
+                  "curve through the points; closed=true for a closed profile).",
                   required=False, items={"type": "object"}),
         ToolParam("remove_geometries", "array",
                   "Geometry indices to remove (0-based, highest-first).",
