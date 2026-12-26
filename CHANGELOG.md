@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Sketches can hold polygons and smooth B-splines** (#215). `create_sketch` now
+  accepts `polygon` (closed straight segments through `points`), which only
+  `edit_sketch` knew, and both tools accept `bspline`: a smooth curve through
+  `points`, closed when `closed` is true. A closed B-spline pads directly, so free
+  profiles such as cams no longer need Python.
+- **Sketches say where they are** (#214). For anything but a plain XY sketch,
+  `create_sketch` reports the sketch's origin and its local X/Y axes in global
+  coordinates, so geometry on a face can be placed where it is meant to go.
 - **Atlara provider preset.** An OpenAI-compatible API at
   `https://api.atlara.ai/v1` serving open-weight models plus Claude, GPT and
   Gemini on prepaid credits, listed after Synap in the Settings dialog. The
@@ -28,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`offset` moves XZ and YZ sketches along their normal** (#213). In a body,
+  `create_sketch(plane="XZ", offset=40)` moved the sketch 40 mm up in Z, and on YZ
+  40 mm along Y, instead of away from the plane. Offsets now follow each plane's
+  normal (XY +Z, XZ −Y, YZ +X). A sketch without a body ignored `plane` and `offset`
+  completely and always lay in XY; it now lies on the requested plane too.
+- **Sketch tool descriptions no longer claim that circles get constraints.** Only
+  rectangles do; circles and arcs are placed without any.
 - **Sketch tools say why a sketch doesn't solve** (#211). `create_sketch` and
   `edit_sketch` reported "Over-constrained" for every failed solve. They now name
   the cause FreeCAD reports (malformed, conflicting or redundant constraints, or a

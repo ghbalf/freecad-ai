@@ -64,3 +64,21 @@ class TestPointNumbersDocumented:
         d = _param("create_sketch", "constraints")
         assert "3=centre" in d
         assert "-1" in d and "origin" in d
+
+
+class TestSketchToolDescriptions:
+    """#213/#214/#215: what the model reads must match what the tools do."""
+
+    def test_offset_names_each_plane_normal(self):
+        d = _param("create_sketch", "offset")
+        assert "XZ" in d and "-Y" in d and "YZ" in d and "+X" in d
+
+    def test_face_sketches_point_to_the_reported_placement(self):
+        reg = create_default_registry()
+        desc = reg.get("create_sketch").description + _param("create_sketch", "face")
+        assert "origin" in desc and "placement" in desc.lower()
+
+    def test_polygon_and_bspline_documented_in_both_tools(self):
+        for tool, param in (("create_sketch", "geometries"), ("edit_sketch", "add_geometries")):
+            d = _param(tool, param)
+            assert "polygon" in d and "bspline" in d and "points" in d and "closed" in d, tool
