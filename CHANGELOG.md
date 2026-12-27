@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.37.0-alpha] - 2026-12-27
+
+Sketches learn polygons and smooth B-splines and say where they lie in space;
+`offset` on XZ/YZ sketches works as documented. Two new provider presets
+(Atlara, TrustedRouter), Mistral reasoning models work, and two macOS fixes.
+
 ### Added
 
 - **Sketches can hold polygons and smooth B-splines** (#215). `create_sketch` now
@@ -73,7 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Code in the chat is monospaced on macOS.** The chat asked only for a font
   family called `monospace`, which macOS does not have, so Qt drew code
   blocks, inline code and tool output in the proportional system font. It now
-  names Menlo and Consolas as fallbacks. Linux is unchanged.
+  names Menlo and Consolas as fallbacks. Linux is unchanged. (#205, thanks
+  @Alvaroleal)
+- **`translations/update_translations.sh` runs on macOS.** It used `mapfile`,
+  which the bash 3.2 that macOS ships doesn't have; a read loop now collects the
+  source files. Only matters to translators and developers. (#206, thanks
+  @Alvaroleal)
 
 ## [0.36.1-alpha] - 2026-12-19
 
@@ -2213,6 +2224,7 @@ Initial alpha release.
 - **Dual licensing** — LGPL-2.1 (code) + CC0-1.0 (icons)
 - **Zero external dependencies** — uses only Python stdlib
 
+[0.37.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.37.0-alpha
 [0.36.1-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.1-alpha
 [0.36.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.36.0-alpha
 [0.35.0-alpha]: https://github.com/ghbalf/freecad-ai/releases/tag/v0.35.0-alpha
