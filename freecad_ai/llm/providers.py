@@ -210,6 +210,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "anubis-router": {
+        "base_url": "https://api.anubisrouter.com/v1",
+        "default_model": "anthropic/claude-sonnet-5.5",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",

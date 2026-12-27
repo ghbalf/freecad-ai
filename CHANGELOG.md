@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   model id from https://api.trustedrouter.com/v1/models can be entered instead.
   Keys come from https://trustedrouter.com/console/api-keys. Proposed by
   someone who works on TrustedRouter, who disclosed the affiliation.
+- **Anubis Router provider preset.** An OpenAI-compatible multi-provider
+  gateway at `https://api.anubisrouter.com/v1`, listed after TrustedRouter in
+  the Settings dialog. The default model is `anthropic/claude-sonnet-5.5`; any
+  other id from https://anubisrouter.com/models can be entered instead. Keys
+  come from https://anubisrouter.com/console/keys. Proposed by someone who
+  represents Anubis Router, who disclosed the affiliation; no revenue share,
+  referral or tracking is involved.
 
 ### Fixed
 

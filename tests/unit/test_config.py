@@ -231,6 +231,21 @@ class TestProviderPresets:
                 == "anthropic/claude-sonnet-5-5")
         assert "opper" not in _LEGACY_PARAM_PROVIDERS
 
+    def test_anubis_router_preset(self):
+        """OpenAI-compatible gateway. Not in _LEGACY_PARAM_PROVIDERS: that
+        tuple is the frozen pre-#99 index order, and no stored index can
+        name a provider added after it."""
+        from freecad_ai.config import _LEGACY_PARAM_PROVIDERS
+        from freecad_ai.llm.providers import PROVIDERS
+        assert (PROVIDER_PRESETS["anubis-router"]["base_url"]
+                == "https://api.anubisrouter.com/v1")
+        assert PROVIDERS["anubis-router"]["api_style"] == "openai"
+        assert PROVIDERS["anubis-router"]["supports_tools"] is True
+        # Model ids are provider-prefixed; a bare name is not in the catalogue.
+        assert (PROVIDERS["anubis-router"]["default_model"]
+                == "anthropic/claude-sonnet-5.5")
+        assert "anubis-router" not in _LEGACY_PARAM_PROVIDERS
+
     def test_github_preset_recommends_reranker(self):
         """Issue #10: GitHub Models has a small per-request input cap.
 
