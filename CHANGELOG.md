@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Trace Engine provider with a Connect Trace button.** Trace Engine is a free,
+  open source app that runs models on the computers you own. Choose it in the
+  Settings dialog or in Edit → Preferences, click **Connect Trace**, and approve
+  the same code in Trace Engine: the base URL and key are filled in, and Save
+  keeps them. The default model is `default`, the one chosen in Trace Engine.
+  Proposed by the person who makes Trace Engine, who disclosed the affiliation.
+
 ## [0.37.0-alpha] - 2026-12-27
 
 Sketches learn polygons and smooth B-splines and say where they lie in space;

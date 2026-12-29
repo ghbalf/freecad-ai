@@ -83,8 +83,10 @@ RECORDED = {
         # spins: 1 -- "Compact above" joined the group in #103.
         # combos: 3 -- the editable "Thinking" combo joined it in #108;
         # 4 -- "Reasoning in history" joined it in #202.
+        # buttons: 5 -- Connect Trace, hidden unless the profile's provider
+        # is Trace Engine, so the shot needs no retake.
         "checkboxes": ("Use this profile for chat", "Model supports vision"),
-        "combos": 4, "spins": 1, "fields": 3, "buttons": 4},
+        "combos": 4, "spins": 1, "fields": 3, "buttons": 5},
     "Utility models": {
         # buttons: 1, not 0 -- Test Reranker moved into this group, beside
         # the Reranker dropdown it tests, in #101's Task 7.

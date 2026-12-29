@@ -152,6 +152,9 @@ def _check_probe_response(response: str, expected_number: int) -> bool:
 # Vendors documenting `prompt_cache_key` on the chat-completions body.
 _CACHE_KEY_PROVIDERS = {"moonshot", "openai"}
 
+# These may load the model from disk before the first token.
+_LOCAL_PROVIDERS = {"ollama", "trace-engine"}
+
 # Claude generations that take the old request shape: `temperature`, and
 # thinking as `type: enabled` + `budget_tokens`. Current models reject both
 # with a 400, and Haiku 4.5 rejects the adaptive replacement, so no single
@@ -1342,7 +1345,7 @@ class LLMClient:
         self._begin_request()
         self._check_ssl(url)
         payload = json.dumps(body).encode("utf-8")
-        timeout = 300 if self.provider_name == "ollama" else 120
+        timeout = 300 if self.provider_name in _LOCAL_PROVIDERS else 120
         ctx = self._ssl_ctx if url.startswith("https") else None
 
         for attempt in range(self.max_retries + 1):
@@ -1371,7 +1374,7 @@ class LLMClient:
         self._begin_request()
         self._check_ssl(url)
         payload = json.dumps(body).encode("utf-8")
-        timeout = 300 if self.provider_name == "ollama" else 120
+        timeout = 300 if self.provider_name in _LOCAL_PROVIDERS else 120
         ctx = self._ssl_ctx if url.startswith("https") else None
 
         resp = None

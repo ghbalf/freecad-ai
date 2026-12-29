@@ -11,11 +11,14 @@ the move, so existing translations still apply.
 
 import copy
 import dataclasses
+import queue
 import re
+import threading
 
 from .compat import QtWidgets, QtCore
 from ..i18n import translate, QT_TRANSLATE_NOOP
 from ..config import PROVIDER_PRESETS, ProviderConfig
+from ..llm import trace_engine
 from ..llm.providers import get_api_style, get_provider_names
 
 QWidget = QtWidgets.QWidget
@@ -152,6 +155,29 @@ class ProviderSection(QWidget):
         self.provider_combo.addItems([n.capitalize() for n in get_provider_names()])
         self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
         provider_layout.addRow(translate("SettingsDialog", "Provider:"), self.provider_combo)
+
+        # Shown for Trace Engine only.
+        self.trace_row = QWidget()
+        trace_layout = QHBoxLayout(self.trace_row)
+        trace_layout.setContentsMargins(0, 0, 0, 0)
+        self.trace_btn = QPushButton(translate("SettingsDialog", "Connect Trace"))
+        self.trace_btn.clicked.connect(self._on_trace_clicked)
+        trace_layout.addWidget(self.trace_btn)
+        self.trace_status = QLabel()
+        self.trace_status.setWordWrap(True)
+        trace_layout.addWidget(self.trace_status, 1)
+        provider_layout.addRow("", self.trace_row)
+        self._trace_cancel = None
+        self._trace_results = queue.Queue()
+        self._trace_timer = QtCore.QTimer(self)
+        self._trace_timer.setInterval(100)
+        self._trace_timer.timeout.connect(self._poll_trace)
+        # A profile switch blocks the combo's signal, so both are needed.
+        self.provider_combo.currentIndexChanged.connect(
+            lambda index: self._show_trace_row(
+                dict(enumerate(get_provider_names())).get(index)))
+        self.profileShown.connect(
+            lambda prof: self._show_trace_row(prof.name))
 
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.Password)
@@ -916,6 +942,80 @@ class ProviderSection(QWidget):
         # elsewhere", so record it. Only a user-driven change reaches
         # here: programmatic index moves are wrapped in blockSignals.
         self._commit_profile_fields()
+
+    # ── Connect Trace ──────────────────────────────────────────────
+
+    def _show_trace_row(self, provider):
+        self._stop_trace()
+        self.trace_row.setVisible(provider == "trace-engine")
+
+    def _on_trace_clicked(self):
+        """Ask Trace Engine for a key, or stop asking."""
+        if self._trace_cancel is not None:
+            self._stop_trace()
+            return
+        cancel, results = threading.Event(), queue.Queue()
+        self._trace_cancel, self._trace_results = cancel, results
+        self.trace_btn.setText(translate("SettingsDialog", "Cancel"))
+        self.trace_status.setText(
+            translate("SettingsDialog", "Opening Trace Engine..."))
+
+        def worker():
+            try:
+                results.put(trace_engine.connect(results.put, cancel))
+            except trace_engine.TraceEngineError as e:
+                results.put(e)
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._trace_timer.start()
+
+    def _stop_trace(self, status=""):
+        """Stop waiting. A late answer is ignored."""
+        if self._trace_cancel is not None:
+            self._trace_cancel.set()
+            self._trace_cancel = None
+        self._trace_timer.stop()
+        self.trace_btn.setText(translate("SettingsDialog", "Connect Trace"))
+        self.trace_status.setText(status)
+
+    def _poll_trace(self):
+        if self._trace_cancel is None:
+            return
+        try:
+            result = self._trace_results.get_nowait()
+        except queue.Empty:
+            return
+        if isinstance(result, str):
+            self.trace_status.setText(translate(
+                "SettingsDialog",
+                "Code: {}. Check that Trace Engine shows the same code, "
+                "then approve it there.").format(result))
+        elif isinstance(result, tuple):
+            self._stop_trace(
+                translate("SettingsDialog", "Connected to Trace Engine"))
+            base_url, key = result
+            self.base_url_edit.setText(base_url)
+            self.api_key_edit.setText(key)
+            self._commit_profile_fields()
+        elif isinstance(result, trace_engine.TraceEngineError):
+            if result.reason == "missing":
+                text = translate(
+                    "SettingsDialog",
+                    "Trace Engine is not running. Install it from {}, open "
+                    "it, then try again.").format(trace_engine.DOWNLOAD_URL)
+            elif result.reason == "denied":
+                text = translate("SettingsDialog",
+                                 "The request was denied in Trace Engine.")
+            else:
+                text = translate("SettingsDialog",
+                                 "Trace Engine did not connect. Try again.")
+            self._stop_trace(text)
+
+    def hideEvent(self, event):  # noqa: N802 — Qt's name
+        """Closing the window stops the request; minimising it does not."""
+        if not event.spontaneous():
+            self._stop_trace()
+        super().hideEvent(event)
 
     def _on_model_edited(self):
         self.modelChanged.emit(self.model_edit.text().strip())

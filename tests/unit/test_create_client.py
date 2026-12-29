@@ -131,6 +131,15 @@ class TestApiKeyFallback:
         assert (PROVIDERS["trustedrouter"]["base_url"]
                 == "https://api.trustedrouter.com/v1")
 
+    def test_trace_engine_is_registered(self):
+        from freecad_ai.llm.providers import (
+            PROVIDERS, get_api_style, get_provider_names, supports_tools)
+        assert "trace-engine" in get_provider_names()
+        assert get_api_style("trace-engine") == "openai"
+        assert supports_tools("trace-engine") is True
+        assert (PROVIDERS["trace-engine"]["base_url"]
+                == "http://127.0.0.1:47631/v1")
+
     def test_both_empty_yields_empty(self):
         cfg = _cfg()
         cfg.active_profile = "local"
