@@ -1388,6 +1388,34 @@ Ihre ausstehenden Einstellungsänderungen zuerst speichern?</translation>
         <source>{} (active)</source>
         <translation>{} (aktiv)</translation>
     </message>
+    <message>
+        <source>Connect Trace</source>
+        <translation>Mit Trace verbinden</translation>
+    </message>
+    <message>
+        <source>Opening Trace Engine...</source>
+        <translation>Trace Engine wird geöffnet...</translation>
+    </message>
+    <message>
+        <source>Code: {}. Check that Trace Engine shows the same code, then approve it there.</source>
+        <translation>Code: {}. Prüfen Sie, ob Trace Engine denselben Code zeigt, und bestätigen Sie ihn dort.</translation>
+    </message>
+    <message>
+        <source>Connected to Trace Engine</source>
+        <translation>Mit Trace Engine verbunden</translation>
+    </message>
+    <message>
+        <source>Trace Engine is not running. Install it from {}, open it, then try again.</source>
+        <translation>Trace Engine läuft nicht. Installieren Sie es von {}, öffnen Sie es und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>The request was denied in Trace Engine.</source>
+        <translation>Die Anfrage wurde in Trace Engine abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Trace Engine did not connect. Try again.</source>
+        <translation>Trace Engine wurde nicht verbunden. Versuchen Sie es erneut.</translation>
+    </message>
 </context>
 
 <context>

@@ -210,6 +210,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "trace-engine": {
+        "base_url": "http://127.0.0.1:47631/v1",
+        "default_model": "default",   # the model chosen in Trace Engine
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
