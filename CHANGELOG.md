@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `measure` accepts `measure_type="minimum_distance"` for the shortest distance
+  between two shapes in mm. The existing `distance` mode still measures between
+  bounding box centers.
+
 ## [0.37.0-alpha] - 2026-12-27
 
 Sketches learn polygons and smooth B-splines and say where they lie in space;
