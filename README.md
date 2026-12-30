@@ -288,7 +288,7 @@ Tool calling is enabled by default. Disable it by setting `enable_tools: false` 
 | `create_inner_ridge` | Add a snap-fit ridge inside a rectangular hollow |
 | `create_snap_tabs` | Add snap tabs on a lid lip (pairs with ridge) |
 | `create_enclosure_lid` | Generate a snap-fit enclosure lid with correct dimensions |
-| `measure` | Volume, area, bounding box, distance, edge listing |
+| `measure` | Volume, area, bounding box, distance between bounding box centers, minimum distance between shapes, edge listing |
 | `describe_model` | Comprehensive geometry summary: dimensions, wall thickness, hollow/solid detection |
 | `list_faces` | List all faces with names, labels, normals, areas (optional filter) |
 | `list_edges` | List all edges with names, labels, lengths (optional filter) |
@@ -318,6 +318,20 @@ Tool calling is enabled by default. Disable it by setting `enable_tools: false` 
 | `add_assembly_joint` | Joint two parts (Fixed, Revolute, Cylindrical, Slider, Ball) |
 | `add_part_to_assembly` | Add a part to an existing assembly |
 | `select_geometry` | Interactive viewport picking for edges, faces, vertices |
+
+### Measuring the distance between two objects
+
+Pass both object names as `target` and `target2` to `measure`. Consider two axis-aligned
+10 mm cubes with their origins at (0, 0, 0) and (15, 0, 0) mm.
+
+| `measure_type` | What it measures | Result in mm |
+|---|---|---|
+| `distance` | Distance between the centers of the objects' bounding boxes | `data.distance = 15` |
+| `minimum_distance` | Shortest distance between the shapes, including solid interiors | `data.minimum_distance = 5` |
+
+The minimum distance is zero when solids touch, overlap or one lies entirely
+inside the other's material. An object inside a hollow part can still have a
+positive gap to the cavity wall.
 
 ### Connecting external MCP clients (Claude Code, Claude Desktop, …)
 

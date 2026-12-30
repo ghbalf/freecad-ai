@@ -2896,17 +2896,83 @@ CHAMFER_EDGES = ToolDefinition(
 
 # ── measure ─────────────────────────────────────────────────
 
+def _distance_parts(shape):
+    # OCC can report the gap between surfaces for a solid inside a compound.
+    # Keep solids intact so distToShape also tests their interiors.
+    if shape.ShapeType in ("Compound", "CompSolid"):
+        for child in shape.childShapes():
+            yield from _distance_parts(child)
+    else:
+        yield shape
+
+
+def _minimum_distance(doc, target: str, target2: str) -> ToolResult:
+    import math
+    from itertools import product
+
+    if not target or not target2:
+        return ToolResult(success=False, output="",
+                          error="minimum_distance requires both target and target2")
+
+    parts = []
+    labels = []
+    for name in (target, target2):
+        obj = _get_object(doc, name)
+        if not obj:
+            return ToolResult(success=False, output="", error=f"Object '{name}' not found")
+        try:
+            shape = getattr(obj, "Shape", None)
+            if shape is None or shape.isNull():
+                return ToolResult(success=False, output="", error=f"Object '{name}' has no shape")
+            if _state_has(obj, "Invalid") or not shape.isValid():
+                return ToolResult(success=False, output="", error=f"Object '{name}' has invalid geometry")
+            # Shape already includes the object's own placement, but not its parents'.
+            if hasattr(obj, "getGlobalPlacement"):
+                placement = obj.getGlobalPlacement()
+                if placement != obj.Placement:
+                    parent = placement * obj.Placement.inverse()
+                    shape = shape.transformed(parent.toMatrix())
+            pieces = list(_distance_parts(shape))
+            if not pieces:
+                return ToolResult(success=False, output="", error=f"Object '{name}' has an empty shape")
+        except Exception as e:
+            return ToolResult(success=False, output="", error=f"Cannot read geometry of '{name}': {e}")
+        parts.append(pieces)
+        labels.append(obj.Label)
+
+    try:
+        dist = math.inf
+        for a, b in product(*parts):
+            gap = a.distToShape(b)[0]
+            if not math.isfinite(gap) or gap < 0:
+                raise ValueError(f"Invalid distance: {gap}")
+            dist = min(dist, gap)
+            if dist == 0:
+                break
+    except Exception as e:
+        return ToolResult(success=False, output="",
+                          error=f"Cannot measure minimum distance between '{target}' and '{target2}': {e}")
+    return ToolResult(
+        success=True,
+        output=f"Minimum distance between '{labels[0]}' and '{labels[1]}': {dist:.6g} mm",
+        data={"minimum_distance": dist},
+    )
+
+
 def _handle_measure(
     measure_type: str,
     target: str = "",
     target2: str = "",
 ) -> ToolResult:
-    """Measure properties of objects (volume, area, bounding box, distance)."""
+    """Measure one object or the center or minimum distance between two objects."""
     import FreeCAD as App
 
     doc = App.ActiveDocument
     if not doc:
         return ToolResult(success=False, output="", error="No active document")
+
+    if measure_type == "minimum_distance":
+        return _minimum_distance(doc, target, target2)
 
     if measure_type == "distance" and target and target2:
         obj1 = _get_object(doc, target)
@@ -2969,19 +3035,22 @@ def _handle_measure(
     else:
         return ToolResult(
             success=False, output="",
-            error=f"Unknown measure type: {measure_type}. Use: volume, area, bbox, distance, edges"
+            error=f"Unknown measure type: {measure_type}. Use: volume, area, bbox, distance, minimum_distance, edges"
         )
 
 
 MEASURE = ToolDefinition(
     name="measure",
-    description="Measure properties of objects: volume, surface area, bounding box, distance between objects, or list edges.",
+    description=("Measure volume, surface area, bounding box, or list edges. For two objects, "
+                 "distance measures between bounding box centers and minimum_distance measures "
+                 "the shortest gap between shapes in mm (zero for contact, overlap or solid containment)."),
     category="query",
     parameters=[
         ToolParam("measure_type", "string", "What to measure",
-                  enum=["volume", "area", "bbox", "distance", "edges"]),
+                  enum=["volume", "area", "bbox", "distance", "minimum_distance", "edges"]),
         ToolParam("target", "string", "Internal name of the object to measure"),
-        ToolParam("target2", "string", "Second object (for distance measurements)", required=False, default=""),
+        ToolParam("target2", "string", "Second object (required for distance and minimum_distance)",
+                  required=False, default=""),
     ],
     handler=_handle_measure,
 )
