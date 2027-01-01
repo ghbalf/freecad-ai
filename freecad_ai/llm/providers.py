@@ -210,6 +210,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "infron": {
+        "base_url": "https://llm.onerouter.pro/v1",
+        "default_model": "openai/gpt-4o-mini",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",

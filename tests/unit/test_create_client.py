@@ -131,6 +131,26 @@ class TestApiKeyFallback:
         assert (PROVIDERS["trustedrouter"]["base_url"]
                 == "https://api.trustedrouter.com/v1")
 
+    def test_infron_uses_its_own_key_and_qualified_model(self):
+        from freecad_ai.llm.providers import (
+            PROVIDERS, get_provider_names, supports_tools)
+        assert "infron" in get_provider_names()
+        assert supports_tools("infron") is True
+        preset = PROVIDERS["infron"]
+        cfg = _cfg()
+        cfg.profiles["gateway"] = ProviderConfig(
+            name="infron", base_url=preset["base_url"],
+            model=preset["default_model"], api_key="")
+        cfg.provider_keys["openai"] = "other-key"
+        assert create_client(cfg, profile="gateway").api_key == ""
+
+        cfg.provider_keys["infron"] = "gateway-key"
+        client = create_client(cfg, profile="gateway")
+        assert client.api_key == "gateway-key"
+        assert client.api_style == "openai"
+        assert client.base_url == "https://llm.onerouter.pro/v1"
+        assert client.model == "openai/gpt-4o-mini"
+
     def test_both_empty_yields_empty(self):
         cfg = _cfg()
         cfg.active_profile = "local"
