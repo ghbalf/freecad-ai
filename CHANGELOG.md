@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Infron provider preset.** An OpenAI-compatible gateway at
+  `https://llm.onerouter.pro/v1`, listed after TrustedRouter in the
+  Settings dialog. The default model is `qwen/qwen3.6-flash`. Keys come
+  from https://infron.ai/dashboard/apiKeys. Check the current routes at
+  https://llm.onerouter.pro/v1/models for tool support and data retention
+  before sending design context. Proposed by someone who works at Infron,
+  who disclosed the affiliation.
+
 ## [0.37.0-alpha] - 2026-12-27
 
 Sketches learn polygons and smooth B-splines and say where they lie in space;

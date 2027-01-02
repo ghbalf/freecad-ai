@@ -149,7 +149,7 @@ class TestApiKeyFallback:
         assert client.api_key == "gateway-key"
         assert client.api_style == "openai"
         assert client.base_url == "https://llm.onerouter.pro/v1"
-        assert client.model == "openai/gpt-4o-mini"
+        assert client.model == "qwen/qwen3.6-flash"
 
     def test_both_empty_yields_empty(self):
         cfg = _cfg()

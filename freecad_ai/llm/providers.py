@@ -212,7 +212,7 @@ PROVIDERS = {
     },
     "infron": {
         "base_url": "https://llm.onerouter.pro/v1",
-        "default_model": "openai/gpt-4o-mini",
+        "default_model": "qwen/qwen3.6-flash",
         "api_style": "openai",
         "supports_tools": True,
     },
