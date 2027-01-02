@@ -726,7 +726,7 @@ class TestFindFreecadCmd:
         with patch.dict(sys.modules, {"FreeCAD": self._app_module(home)}), patch(
             "glob.glob", return_value=[]
         ):
-            assert executor._find_freecad_cmd() == binary
+            assert os.path.samefile(executor._find_freecad_cmd(), binary)
 
     def test_non_executable_binary_is_ignored(self, tmp_path):
         home, binary = self._make_home(tmp_path)
