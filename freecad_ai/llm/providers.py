@@ -210,6 +210,12 @@ PROVIDERS = {
         "api_style": "openai",
         "supports_tools": True,
     },
+    "infron": {
+        "base_url": "https://llm.onerouter.pro/v1",
+        "default_model": "qwen/qwen3.6-flash",
+        "api_style": "openai",
+        "supports_tools": True,
+    },
     "custom": {
         "base_url": "",
         "default_model": "",
